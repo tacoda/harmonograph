@@ -1,0 +1,232 @@
+namespace harmonograph
+
+priv const WINDOW_W: f32 = 940.0
+priv const WINDOW_H: f32 = 660.0
+priv const PLOT_W: f32 = 552.0
+priv const PLOT_H: f32 = 490.0
+priv const SIDEBAR_W: f32 = 300.0
+priv const SLIDER_W: f32 = 246.0
+
+@derive(Copy)
+pub enum Msg {
+    SetX(f32),
+    SetY(f32),
+    SetPhase(f32),
+    SetDamping(f32),
+    PickPreset(u64),
+    Randomize,
+    Replay,
+    Tick(u64),
+}
+
+priv fn freq_spec() -> ui.kit.SliderSpec {
+    ui.kit.SliderSpec { min: 1.0, max: 6.0, step: 1.0, width: SLIDER_W }
+}
+
+priv fn phase_spec() -> ui.kit.SliderSpec {
+    ui.kit.SliderSpec { min: 0.0, max: 1.0, step: 0.05, width: SLIDER_W }
+}
+
+priv fn damping_spec() -> ui.kit.SliderSpec {
+    ui.kit.SliderSpec { min: 0.0, max: 0.12, step: 0.001, width: SLIDER_W }
+}
+
+priv fn fmt_2(v: f32) -> str {
+    let n = std.f32.round(v * 100.0).to_u64()
+    let frac = n % 100
+    if frac < 10 { "${n / 100}.0${frac}" } else { "${n / 100}.${frac}" }
+}
+
+priv fn fmt_3(v: f32) -> str {
+    let n = std.f32.round(v * 1000.0).to_u64()
+    let frac = n % 1000
+    if frac < 10 { "${n / 1000}.00${frac}" } else if frac < 100 { "${n / 1000}.0${frac}" } else { "${n / 1000}.${frac}" }
+}
+
+priv fn paint_plot(s: State, mut c: ui.canvas.Ctx) {
+    let t = ui.Theme.dark()
+    let cx = PLOT_W * 0.5
+    let cy = PLOT_H * 0.5
+    let radius = PLOT_H * 0.40
+    let center = ui.canvas.Pt.new(cx, cy)
+
+    let ring_a = ui.canvas.StrokeStyle {
+        width: 1.4
+        ink: t.accent.with_alpha(0.22)
+        caps: ui.CAP_ROUND
+        drift: ui.canvas.Drift.Spin { rad_per_s: 0.16 }
+    }
+    c.arc(center, radius * 1.12, 0.35, 1.55, ring_a)
+    let ring_b = ui.canvas.StrokeStyle {
+        width: 1.2
+        ink: ui.Color.srgb(224, 174, 87, 0.22)
+        caps: ui.CAP_ROUND
+        drift: ui.canvas.Drift.Spin { rad_per_s: -0.11 }
+    }
+    c.arc(center, radius * 1.12, 3.45, 4.55, ring_b)
+
+    let axis = ui.canvas.StrokeStyle { width: 1.0, ink: ui.Color.srgb(222, 226, 231, 0.055) }
+    let reach = radius * 1.18
+    c.line(ui.canvas.Pt.new(cx - reach, cy), ui.canvas.Pt.new(cx + reach, cy), axis)
+    c.line(ui.canvas.Pt.new(cx, cy - reach), ui.canvas.Pt.new(cx, cy + reach), axis)
+
+    let visible = if s.plotting { s.drawn } else { SEGMENTS }
+    let end = if visible > SEGMENTS { SEGMENTS } else { visible }
+    let gold = ui.Color.srgb(224, 174, 87, 1.0)
+    let start = point_at(s.params, 0)
+    let pen = ui.canvas.Pt.new(cx + start.0 * radius, cy - start.1 * radius)
+    for i in 0..end {
+        let p = point_at(s.params, i + 1)
+        let next = ui.canvas.Pt.new(cx + p.0 * radius, cy - p.1 * radius)
+        let f = (i + 1).to_f32() / SEGMENTS.to_f32()
+        let ink = ui.Color.mix_srgb(t.accent, gold, f).with_alpha(1.0 - 0.42 * f)
+        let st = ui.canvas.StrokeStyle { width: 2.5 - 1.0 * f, ink, caps: ui.CAP_ROUND }
+        c.line(pen, next, st)
+        pen = next
+    }
+
+    let tip_at = point_at(s.params, end)
+    let tip = ui.canvas.Pt.new(cx + tip_at.0 * radius, cy - tip_at.1 * radius)
+    let dot = ui.canvas.StrokeStyle { width: 3.0, ink: ui.Color.srgb(255, 244, 214, 0.95), caps: ui.CAP_ROUND }
+    c.arc(tip, 3.2, 0.0, std.f32.TAU, dot)
+}
+
+priv fn control_row<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    key: str,
+    label: str,
+    readout: str,
+    value: f32,
+    spec: ui.kit.SliderSpec,
+    on_change: |f32| -> Msg,
+) {
+    let t = ui.Theme.dark()
+    let label_st = v.style(ui.Style { font: ui.Font.sized(12.0, ui.FACE_MEDIUM), color: .Some(t.text) })
+    let value_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_MONO), color: .Some(t.muted) })
+    v.col(key, ui.Box { gap: 4.0 }) { mut v =>
+        v.row("head", ui.Box { align: .Center }) { mut v =>
+            v.text("label", label, label_st)
+            v.space()
+            v.text("value", readout, value_st)
+        }
+        ui.kit.slider(mut v, "slider", label, value, spec, .Dark, on_change)
+    }
+}
+
+pub fn draw(s: State, mut v: ui.View<Msg>) {
+    let t = ui.Theme.dark()
+    let root_st = v.style(ui.Style { bg: .Some(t.bg), pad: ui.Insets.all(20.0) })
+    let title_st = v.style(ui.Style { font: ui.Font.sized(24.0, ui.FACE_SEMIBOLD), color: .Some(t.text) })
+    let sub_st = v.style(ui.Style { font: ui.Font.sized(12.5, ui.FACE_REGULAR), color: .Some(t.muted) })
+    let hint_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_REGULAR), color: .Some(t.subtle) })
+    let stage_st = v.style(ui.Style {
+        bg: .Some(ui.Color.srgb(8, 11, 15, 1.0))
+        radius: 14.0
+        corners: .Squircle
+        border_w: 1.0
+        border: .Some(t.border)
+        clip_children: true
+    })
+    let panel_st = v.style(ui.Style {
+        bg: .Some(t.surface)
+        radius: 14.0
+        corners: .Squircle
+        border_w: 1.0
+        border: .Some(t.border)
+        pad: ui.Insets.all(18.0)
+    })
+    v.col("root", ui.Box { h: .Fill, gap: 14.0, style: root_st }) { mut v =>
+        v.key(ui.KeyIn.Space, ui.Mods {}, .Replay)
+        v.key(ui.KeyIn.Char { ch: 'r' }, ui.Mods {}, .Randomize)
+        v.key(ui.KeyIn.Char { ch: '1' }, ui.Mods {}, .PickPreset(0))
+        v.key(ui.KeyIn.Char { ch: '2' }, ui.Mods {}, .PickPreset(1))
+        v.key(ui.KeyIn.Char { ch: '3' }, ui.Mods {}, .PickPreset(2))
+        v.row("header", ui.Box { align: .Center, gap: 12.0 }) { mut v =>
+            v.col("titles", ui.Box { gap: 1.0 }) { mut v =>
+                v.text("title", "Harmonograph", title_st)
+                v.text("subtitle", "A two-pendulum drawing machine", sub_st)
+            }
+            v.space()
+            ui.kit.badge(
+                mut v, "live",
+                if s.plotting { "tracing" } else { "ready" },
+                if s.plotting { .Warn } else { .Neutral },
+                .Dark,
+            )
+            ui.kit.badge(
+                mut v, "ratio",
+                "${s.params.ratio_x.to_u64()} : ${s.params.ratio_y.to_u64()}",
+                .Accent,
+                .Dark,
+            )
+        }
+        v.row("body", ui.Box { h: .Fill, gap: 16.0 }) { mut v =>
+            v.col("stage", ui.Box { h: .Fill, style: stage_st, pad: ui.Insets.all(10.0) }) { mut v =>
+                v.canvas("plot", ui.Size { w: PLOT_W, h: PLOT_H }) { mut c, _ => paint_plot(s, mut c) }
+            }
+            v.col("sidebar", ui.Box { w: .Fixed { pt: SIDEBAR_W }, h: .Fill, gap: 12.0, style: panel_st }) { mut v =>
+                ui.kit.section_heading(mut v, "controls_head", "PENDULUMS", .Dark)
+                control_row(mut v, "fx", "X frequency", "${s.params.ratio_x.to_u64()}", s.params.ratio_x, freq_spec(), { x => .SetX(x) })
+                control_row(mut v, "fy", "Y frequency", "${s.params.ratio_y.to_u64()}", s.params.ratio_y, freq_spec(), { x => .SetY(x) })
+                control_row(mut v, "phase", "Phase", "${fmt_2(s.params.phase_pi)}π", s.params.phase_pi, phase_spec(), { x => .SetPhase(x) })
+                control_row(mut v, "damping", "Damping", fmt_3(s.params.damping), s.params.damping, damping_spec(), { x => .SetDamping(x) })
+                ui.kit.divider_h(mut v, "sep", .Dark)
+                ui.kit.section_heading(mut v, "presets_head", "PRESETS", .Dark)
+                ui.kit.segments(mut v, "preset", PRESET_NAMES, preset_index(s.params), SLIDER_W, .Dark, { i => .PickPreset(i) })
+                ui.kit.divider_h(mut v, "sep2", .Dark)
+                ui.kit.section_heading(mut v, "equation_head", "EQUATION", .Dark)
+                let eq_st = v.style(ui.Style { font: ui.Font.sized(11.0, ui.FACE_MONO), color: .Some(t.muted) })
+                v.text("eq_x", "x = sin(${s.params.ratio_x.to_u64()}t + ${fmt_2(s.params.phase_pi)}π) e^(-${fmt_3(s.params.damping)}t)", eq_st)
+                v.text("eq_y", "y = sin(${s.params.ratio_y.to_u64()}t) e^(-${fmt_3(s.params.damping)}t)", eq_st)
+                v.space()
+                let primary = ui.kit.ButtonStyle { kind: .Primary, size: .Md, radius: 9.0, fill: true }
+                ui.kit.button(mut v, "randomize", "Randomize", primary, .Dark, .Randomize)
+                let secondary = ui.kit.ButtonStyle { kind: .Secondary, size: .Md, radius: 9.0, fill: true }
+                ui.kit.button(mut v, "trace", "Trace again", secondary, .Dark, .Replay)
+            }
+        }
+        v.row("footer", ui.Box { align: .Center }) { mut v =>
+            v.text("hint", "Space  trace again      R  randomize      1-3  presets", hint_st)
+            v.space()
+            v.text("status", if s.plotting { "drawing..." } else { "${SEGMENTS} points" }, hint_st)
+        }
+    }
+}
+
+pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    match msg {
+        .SetX(v) => { s.params.ratio_x = v; s.settle() }
+        .SetY(v) => { s.params.ratio_y = v; s.settle() }
+        .SetPhase(v) => { s.params.phase_pi = v; s.settle() }
+        .SetDamping(v) => { s.params.damping = v; s.settle() }
+        .PickPreset(i) => { s.params = params_for(i); s.settle() }
+        .Randomize => {
+            let (next_params, next_seed) = randomize_from(s.seed)
+            s.params = next_params
+            s.seed = next_seed
+            let gen = s.begin_trace()
+            cmds.after(std.time.millis(16), .Tick(gen))
+        }
+        .Replay => {
+            let gen = s.begin_trace()
+            cmds.after(std.time.millis(16), .Tick(gen))
+        }
+        .Tick(gen) => {
+            if s.plotting && gen == s.tick {
+                let next = s.drawn + TRACE_STEP
+                if next >= SEGMENTS {
+                    s.drawn = SEGMENTS
+                    s.plotting = false
+                } else {
+                    s.drawn = next
+                    cmds.after(std.time.millis(16), .Tick(gen))
+                }
+            }
+        }
+    }
+    cmds
+}
+
+pub fn main() -> u8 {
+    provide { ui.WindowHost } { ui.run("Harmonograph", WINDOW_W, WINDOW_H, State {}, draw, on) }
+}

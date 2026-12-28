@@ -1,0 +1,95 @@
+namespace harmonograph
+
+test "the window lays out the plot and the Randomize button reshapes the curve" {
+    let state = State {}
+    let scene = ui.Scene.open<Msg>(64, WINDOW_W, WINDOW_H)
+    let shell = ui.Window.headless(.Dark)
+    let _ = scene.step_with(state, mut shell, ui.OutlineText {}, draw)
+
+    let plot = ui.key("root").child("body").child("stage").child("plot")
+    let .Some(rect) = scene.rect_of(plot) else { assert false; return }
+    assert std.f32.abs(rect.w - PLOT_W) < 0.01
+    assert std.f32.abs(rect.h - PLOT_H) < 0.01
+
+    let randomize = ui.key("root").child("body").child("sidebar").child("randomize")
+    scene.input_with(mut state, .Activate { id: randomize }, draw, on)
+    assert preset_index(state.params) == PRESET_COUNT
+    assert state.plotting && state.drawn == 0 && state.tick == 1
+}
+
+test "clicking a preset segment selects its parameters" {
+    let state = State {}
+    let scene = ui.Scene.open<Msg>(64, WINDOW_W, WINDOW_H)
+    let shell = ui.Window.headless(.Dark)
+    let _ = scene.step_with(state, mut shell, ui.OutlineText {}, draw)
+
+    let bloom = ui.key("root").child("body").child("sidebar").child("preset").child("items").child("Bloom")
+    scene.input_with(mut state, .Activate { id: bloom }, draw, on)
+    assert preset_index(state.params) == 1
+    assert !state.plotting && state.drawn == SEGMENTS
+}
+
+test "a slider message makes the parameters custom and clears the trace" {
+    let state = State {}
+    let scene = ui.Scene.open<Msg>(64, WINDOW_W, WINDOW_H)
+    let shell = ui.Window.headless(.Dark)
+    let _ = scene.step_with(state, mut shell, ui.OutlineText {}, draw)
+
+    ui.dispatch_with(mut scene, mut state, .Replay, draw, on)
+    assert state.plotting && state.drawn == 0
+    ui.dispatch_with(mut scene, mut state, .SetX(5.0), draw, on)
+    assert state.params.ratio_x == 5.0
+    assert !state.plotting && state.drawn == SEGMENTS
+    assert preset_index(state.params) == PRESET_COUNT
+}
+
+test "a trace reaches the end and stale generation ticks are ignored" {
+    let state = State {}
+    let scene = ui.Scene.open<Msg>(64, WINDOW_W, WINDOW_H)
+    let shell = ui.Window.headless(.Dark)
+    let _ = scene.step_with(state, mut shell, ui.OutlineText {}, draw)
+
+    ui.dispatch_with(mut scene, mut state, .Replay, draw, on)
+    let first = state.tick
+    ui.dispatch_with(mut scene, mut state, .Replay, draw, on)
+    assert state.tick == first + 1
+    ui.dispatch_with(mut scene, mut state, .Tick(first), draw, on)
+    assert state.drawn == 0 && state.plotting
+
+    let gen = state.tick
+    for _ in 0..(SEGMENTS / TRACE_STEP + 2) {
+        ui.dispatch_with(mut scene, mut state, .Tick(gen), draw, on)
+    }
+    assert state.drawn == SEGMENTS && !state.plotting
+}
+
+test "a full frame paints the whole curve within the canvas stroke budget" {
+    let scene = ui.Scene.open<Msg>(64, WINDOW_W, WINDOW_H)
+    let shell = ui.Window.headless(.Dark)
+    let _ = scene.step_with(State {}, mut shell, ui.OutlineText {}, draw)
+    let strokes = shell.core.fb.strokes.len()
+    assert strokes > SEGMENTS && strokes <= ui.canvas.CTX_STROKES
+}
+
+test "a partial trace paints only the segments drawn so far" {
+    let state = State { params: params_for(1), plotting: true, drawn: 100 }
+    let scene = ui.Scene.open<Msg>(64, WINDOW_W, WINDOW_H)
+    let shell = ui.Window.headless(.Dark)
+    let _ = scene.step_with(state, mut shell, ui.OutlineText {}, draw)
+    let strokes = shell.core.fb.strokes.len()
+    assert strokes >= 100 && strokes < SEGMENTS
+}
+
+test "the sidebar controls and buttons stay inside the window" {
+    let scene = ui.Scene.open<Msg>(64, WINDOW_W, WINDOW_H)
+    let shell = ui.Window.headless(.Dark)
+    let _ = scene.step_with(State {}, mut shell, ui.OutlineText {}, draw)
+    let plot = ui.key("root").child("body").child("stage").child("plot")
+    let randomize = ui.key("root").child("body").child("sidebar").child("randomize")
+    let trace = ui.key("root").child("body").child("sidebar").child("trace")
+    for id in [plot, randomize, trace] {
+        let .Some(r) = scene.rect_of(id) else { assert false; return }
+        assert r.x >= 0.0 && r.y >= 0.0
+        assert r.x + r.w <= WINDOW_W && r.y + r.h <= WINDOW_H
+    }
+}

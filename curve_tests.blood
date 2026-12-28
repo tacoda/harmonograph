@@ -1,0 +1,67 @@
+namespace harmonograph
+
+priv fn close(a: f32, b: f32) -> bool {
+    std.f32.abs(a - b) < 0.0001
+}
+
+test "the pen starts at the phase offset and stays inside the unit square" {
+    let p = Params {}
+    let (x0, y0) = point_at(p, 0)
+    assert close(x0, 1.0) && close(y0, 0.0)
+    for i in 0..=SEGMENTS {
+        let (x, y) = point_at(p, i)
+        assert std.f32.abs(x) <= 1.0001 && std.f32.abs(y) <= 1.0001
+    }
+}
+
+test "damping shrinks the pendulum swing" {
+    let free = Params { ratio_x: 1.0, ratio_y: 1.0, phase_pi: 0.5, damping: 0.0 }
+    let damped = Params { ratio_x: 1.0, ratio_y: 1.0, phase_pi: 0.5, damping: 0.05 }
+    let (xf, _) = point_at(free, SEGMENTS)
+    let (xd, _) = point_at(damped, SEGMENTS)
+    assert close(xf, 1.0)
+    assert close(xd, std.f32.exp(-0.05 * TURNS * std.f32.TAU))
+    assert xd < xf
+}
+
+test "presets round-trip and a custom parameter set is not a preset" {
+    for i in 0..PRESET_COUNT {
+        assert preset_index(params_for(i)) == i
+    }
+    let custom = Params { ratio_x: 5.0, ratio_y: 1.0, phase_pi: 0.7, damping: 0.021 }
+    assert preset_index(custom) == PRESET_COUNT
+    assert presets_are_distinct()
+}
+
+priv fn presets_are_distinct() -> bool {
+    for i in 0..PRESET_COUNT {
+        for j in (i + 1)..PRESET_COUNT {
+            if preset_index(params_for(i)) == preset_index(params_for(j)) { return false }
+        }
+    }
+    true
+}
+
+test "randomized parameters stay on the slider grids and move the seed" {
+    let seed = 0x2545F4914F6CDD1Du64
+    let (p, next) = randomize_from(seed)
+    assert next != seed
+    assert p.ratio_x >= 1.0 && p.ratio_x <= 6.0 && p.ratio_y >= 1.0 && p.ratio_y <= 6.0
+    assert p.phase_pi >= 0.0 && p.phase_pi <= 1.0
+    assert p.damping >= 0.004 && p.damping <= 0.072
+    let phase_units = p.phase_pi * 20.0
+    assert close(phase_units, std.f32.round(phase_units))
+    let damp_units = p.damping * 1000.0
+    assert close(damp_units, std.f32.round(damp_units))
+}
+
+test "a settled state shows the full curve and a trace starts from zero" {
+    let state = State {}
+    assert state.drawn == SEGMENTS && !state.plotting
+    state.settle()
+    assert state.drawn == SEGMENTS && !state.plotting
+    let gen = state.begin_trace()
+    assert gen == 1 && state.tick == 1 && state.drawn == 0 && state.plotting
+    state.settle()
+    assert state.drawn == SEGMENTS && !state.plotting
+}

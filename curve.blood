@@ -1,0 +1,104 @@
+/// Pure model for the harmonograph: pendulum parameters and their curve.
+namespace harmonograph
+
+pub const SEGMENTS: u64 = 216
+pub const TURNS: f32 = 1.0
+pub const TRACE_STEP: u64 = 6
+pub const PRESET_COUNT: u64 = 3
+pub const PRESET_NAMES: [str; 3] = ["Lattice", "Bloom", "Coil"]
+
+@derive(Copy)
+pub struct Params {
+    pub ratio_x: f32 = 2.0
+    pub ratio_y: f32 = 3.0
+    pub phase_pi: f32 = 0.5
+    pub damping: f32 = 0.012
+}
+
+@derive(Copy)
+pub struct State {
+    pub params: Params = Params {}
+    pub drawn: u64 = SEGMENTS
+    pub plotting: bool = false
+    pub tick: u64 = 0
+    pub seed: u64 = 0x2545F4914F6CDD1D
+}
+
+priv const RATIO_PAIRS: [(u64, u64); 14] = [
+    (1, 2), (1, 3), (2, 1), (2, 3), (3, 2), (2, 5), (3, 4),
+    (4, 3), (3, 5), (4, 5), (5, 3), (5, 4), (5, 1), (1, 5),
+]
+
+pub fn params_for(index: u64) -> Params {
+    match index {
+        0 => Params { ratio_x: 2.0, ratio_y: 3.0, phase_pi: 0.5, damping: 0.012 },
+        1 => Params { ratio_x: 3.0, ratio_y: 4.0, phase_pi: 0.25, damping: 0.028 },
+        2 => Params { ratio_x: 2.0, ratio_y: 5.0, phase_pi: 0.0, damping: 0.060 },
+        _ => Params {},
+    }
+}
+
+pub fn preset_index(p: Params) -> u64 {
+    for i in 0..PRESET_COUNT {
+        if near_params(p, params_for(i)) { return i }
+    }
+    PRESET_COUNT
+}
+
+priv fn near(a: f32, b: f32) -> bool {
+    std.f32.abs(a - b) < 0.0001
+}
+
+priv fn near_params(a: Params, b: Params) -> bool {
+    near(a.ratio_x, b.ratio_x)
+        && near(a.ratio_y, b.ratio_y)
+        && near(a.phase_pi, b.phase_pi)
+        && near(a.damping, b.damping)
+}
+
+/// Position of the pen at sample `i` in `0..=SEGMENTS`, in the unit square.
+pub fn point_at(p: Params, i: u64) -> (f32, f32) {
+    let t = (i.to_f32() / SEGMENTS.to_f32()) * TURNS * std.f32.TAU
+    let decay = std.f32.exp(-p.damping * t)
+    let phase = p.phase_pi * std.f32.PI
+    (
+        std.f32.sin(p.ratio_x * t + phase) * decay,
+        std.f32.sin(p.ratio_y * t) * decay,
+    )
+}
+
+pub fn State.settle(mut s: State) {
+    s.plotting = false
+    s.drawn = SEGMENTS
+}
+
+/// Starts a fresh pen trace and returns its generation token.
+pub fn State.begin_trace(mut s: State) -> u64 {
+    s.tick += 1
+    s.drawn = 0
+    s.plotting = true
+    s.tick
+}
+
+priv fn next_random(seed: u64) -> u64 {
+    let a = seed.wrapping_add(0x9E3779B97F4A7C15)
+    let b = (a ^ (a >> 30)).wrapping_mul(0xBF58476D1CE4E5B9)
+    let c = (b ^ (b >> 27)).wrapping_mul(0x94D049BB133111EB)
+    c ^ (c >> 31)
+}
+
+/// Next pseudo-random parameter set and seed; values land on the slider steps.
+pub fn randomize_from(seed: u64) -> (Params, u64) {
+    let a = next_random(seed)
+    let b = next_random(a)
+    let pair = RATIO_PAIRS[a % RATIO_PAIRS.len()]
+    let phase_steps = b % 21
+    let damping_steps = 4 + ((a >> 32) % 69)
+    let params = Params {
+        ratio_x: pair.0.to_f32()
+        ratio_y: pair.1.to_f32()
+        phase_pi: phase_steps.to_f32() * 0.05
+        damping: damping_steps.to_f32() * 0.001
+    }
+    (params, next_random(b))
+}
