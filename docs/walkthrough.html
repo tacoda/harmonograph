@@ -1,0 +1,965 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blood, by way of Harmonograph — a guided tour</title>
+<meta name="description" content="A guided walkthrough of Harmonograph, a small native Blood app: values, ownership, typed effects, verification, and idiomatic Blood design.">
+<style>
+
+:root {
+  color-scheme: light;
+  --brick:#9C3A2A; --brick-soft:#C4614C; --brick-wash:#F4E4E0;
+  --gold:#B8871F; --gold-soft:#D6A93C; --gold-wash:#F7EEDA;
+  --forest:#2F5D3A; --forest-soft:#4E8158; --forest-wash:#E3EDE4;
+  --ground:#F1EEE8; --surface:#FBF9F5; --surface-2:#E8E3D9;
+  --ink:#211C18; --ink-2:#4A423B; --ink-3:#6B6157;
+  --rule:#D6CFC2; --rule-soft:#E4DED2; --code-bg:#ECE7DC;
+  --gold-ink:#785810;
+  --measure:66ch;
+  --pad:clamp(1.25rem,4vw,3rem);
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,ui-serif,serif;
+  --mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --brick:#D9705C; --gold:#D8AA43; --forest:#71A87C;
+    --brick-wash:#34211C; --gold-wash:#322815; --forest-wash:#1B2A1E;
+    --ground:#191512; --surface:#211C18; --surface-2:#2C2621;
+    --ink:#F0EAE1; --ink-2:#C3B9AC; --ink-3:#9A8E80;
+    --rule:#3A322B; --rule-soft:#2E2823; --code-bg:#14100D;
+    --gold-ink:#D8AA43;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --brick:#D9705C; --gold:#D8AA43; --forest:#71A87C;
+  --brick-wash:#34211C; --gold-wash:#322815; --forest-wash:#1B2A1E;
+  --ground:#191512; --surface:#211C18; --surface-2:#2C2621;
+  --ink:#F0EAE1; --ink-2:#C3B9AC; --ink-3:#9A8E80;
+  --rule:#3A322B; --rule-soft:#2E2823; --code-bg:#14100D;
+  --gold-ink:#D8AA43;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --brick:#9C3A2A; --brick-soft:#C4614C; --brick-wash:#F4E4E0;
+  --gold:#B8871F; --gold-soft:#D6A93C; --gold-wash:#F7EEDA;
+  --forest:#2F5D3A; --forest-soft:#4E8158; --forest-wash:#E3EDE4;
+  --ground:#F1EEE8; --surface:#FBF9F5; --surface-2:#E8E3D9;
+  --ink:#211C18; --ink-2:#4A423B; --ink-3:#6B6157;
+  --rule:#D6CFC2; --rule-soft:#E4DED2; --code-bg:#ECE7DC;
+  --gold-ink:#785810;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 4.5rem; }
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 17px;
+  line-height: 1.62;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+p { margin: 0; }
+figure, dl { margin: 0; }
+a { color: inherit; }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; border-radius: 2px; }
+.rung-body a, .provenance a, footer a, .standfirst a, .thesis a, .callout a { color: var(--brick); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+code {
+  font-family: var(--mono);
+  font-size: .85em;
+  background: var(--code-bg);
+  padding: .1em .34em;
+  border-radius: 2px;
+  border: 1px solid var(--rule-soft);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+strong { color: var(--ink); }
+
+.shell { max-width: 1180px; margin: 0 auto; padding: 0 var(--pad) 6rem; }
+
+.masthead { padding: clamp(2.5rem, 6vw, 4.5rem) 0 2rem; border-bottom: 3px double var(--rule); }
+.masthead-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+.eyebrow {
+  font-family: var(--mono); font-size: .7rem; letter-spacing: .16em; text-transform: uppercase;
+  color: var(--brick); margin: 0 0 1.4rem; display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center;
+}
+.masthead h1 {
+  font-family: var(--mono); font-weight: 600; font-size: clamp(2.1rem,6vw,3.6rem);
+  line-height: 1.06; letter-spacing: -.03em; margin: 0 0 1.25rem; text-wrap: balance;
+  max-width: 20ch; color: var(--ink);
+}
+.masthead h1 em { font-style: normal; color: var(--brick); }
+.standfirst { font-size: clamp(1.05rem,2.2vw,1.28rem); line-height: 1.55; color: var(--ink-2); max-width: 58ch; }
+.byline { margin-top: 1.7rem; display: flex; align-items: baseline; gap: .7rem; flex-wrap: wrap; font-family: var(--mono); font-size: .76rem; letter-spacing: .02em; }
+.byline .by { font-size: .63rem; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3); }
+.byline .name { font-weight: 700; color: var(--ink); border-bottom: 2px solid var(--gold); padding-bottom: 1px; }
+.byline .role { color: var(--ink-3); }
+.provenance { margin-top: 1.2rem; font-family: var(--mono); font-size: .72rem; color: var(--ink-3); line-height: 1.75; word-break: break-word; }
+.theme-switch {
+  flex: 0 0 auto; font-family: var(--mono); font-size: .64rem; letter-spacing: .12em; text-transform: uppercase;
+  background: var(--surface); color: var(--ink-2); border: 1px solid var(--rule); border-radius: 2px;
+  padding: .38rem .58rem; cursor: pointer; white-space: nowrap;
+}
+.theme-switch:hover { border-color: var(--gold); color: var(--ink); }
+
+.signals {
+  display: grid; grid-template-columns: repeat(auto-fit,minmax(260px,1fr)); gap: 1px;
+  background: var(--rule); border: 1px solid var(--rule); margin: 1.8rem 0 0;
+}
+.signal { background: var(--surface); padding: .95rem 1.05rem; display: flex; gap: .72rem; align-items: flex-start; }
+.signal .swatch { width: 12px; height: 12px; flex: 0 0 12px; margin-top: .36rem; border-radius: 2px; }
+.signal .swatch.block { background: var(--brick); }
+.signal .swatch.warn { background: var(--gold); }
+.signal .swatch.pass { background: var(--forest); }
+.signal dt { font-family: var(--mono); font-size: .68rem; letter-spacing: .11em; text-transform: uppercase; font-weight: 600; color: var(--ink); }
+.signal dd { margin: .25rem 0 0; font-size: .86rem; line-height: 1.45; color: var(--ink-2); }
+
+.railnav {
+  position: sticky; top: 0; z-index: 20;
+  background: var(--ground);
+  background: color-mix(in srgb, var(--ground) 90%, transparent);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--rule);
+  margin: 1.8rem calc(var(--pad) * -1) 0;
+  padding: 0 var(--pad);
+}
+.railnav ol {
+  list-style: none; margin: 0; padding: 0; display: flex; gap: 0;
+  overflow-x: auto; white-space: nowrap; scrollbar-width: thin;
+}
+.railnav li { flex: none; }
+.railnav a {
+  display: flex; align-items: baseline; gap: .45rem; padding: .68rem .8rem;
+  text-decoration: none; font-family: var(--mono); font-size: .72rem; letter-spacing: .02em;
+  color: var(--ink-3); border-bottom: 2px solid transparent; white-space: nowrap;
+}
+.railnav a .n { font-weight: 700; color: var(--brick); font-variant-numeric: tabular-nums; }
+.railnav a:hover, .railnav a:focus-visible { color: var(--ink); border-bottom-color: var(--gold); }
+
+.rung { padding: clamp(2.7rem,6vw,4.2rem) 0; border-bottom: 1px solid var(--rule); scroll-margin-top: 4.5rem; }
+.rung:last-of-type { border-bottom: 0; }
+.rung-head { display: grid; grid-template-columns: minmax(0,1fr); gap: 1.1rem; margin-bottom: 1.6rem; }
+.rung-index { font-family: var(--mono); display: flex; flex-direction: column; gap: .6rem; }
+.rung-index .num {
+  font-size: clamp(2.5rem,7vw,3.9rem); font-weight: 700; line-height: .85;
+  letter-spacing: -.05em; color: var(--brick); font-variant-numeric: tabular-nums;
+}
+.meter { display: flex; gap: 3px; }
+.meter i { width: 11px; height: 11px; border: 1px solid var(--gold-soft); border-radius: 1px; display: block; }
+.meter i.on { background: var(--gold); border-color: var(--gold); }
+.rung-main h2 {
+  font-family: var(--mono); font-weight: 600; font-size: clamp(1.35rem,3.4vw,1.95rem);
+  line-height: 1.18; letter-spacing: -.02em; margin: 0; text-wrap: balance;
+}
+.thesis { font-size: 1.05rem; color: var(--ink-2); max-width: var(--measure); margin-top: .85rem; }
+.chips { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: 1rem; }
+.chip {
+  font-family: var(--mono); font-size: .64rem; letter-spacing: .03em; padding: .26rem .5rem;
+  border: 1px solid var(--rule); background: var(--surface); display: inline-flex; gap: .4rem;
+  align-items: center; border-radius: 2px; color: var(--ink-2);
+}
+.chip.kind-rule { border-left: 3px solid var(--gold); }
+.chip.kind-hook, .chip.kind-gate { border-left: 3px solid var(--brick); }
+.chip.kind-make { border-left: 3px solid var(--forest); }
+.chip.kind-skill, .chip.kind-cmd { border-left: 3px solid var(--gold); }
+.chip.kind-agent { border-left: 3px solid var(--forest); }
+.chip.kind-config { border-left: 3px solid var(--ink-3); }
+
+.rung-body { display: grid; grid-template-columns: minmax(0,1fr); gap: 1.35rem; }
+.rung-body > * { min-width: 0; }
+.rung-body .code { width: 100%; }
+.rung-body p { max-width: var(--measure); }
+.rung-body ul, .rung-body ol:not(.sequence) { margin: 0; padding-left: 1.25rem; max-width: var(--measure); }
+.rung-body li { margin: .22rem 0; }
+.rung-body ul li::marker { color: var(--brick); }
+.rung-body ol:not(.sequence) li::marker { font-family: var(--mono); font-size: .82em; color: var(--brick); }
+
+h3.sub {
+  font-family: var(--mono); font-size: .7rem; letter-spacing: .14em; text-transform: uppercase;
+  color: var(--ink-3); margin: .7rem 0 -.45rem; font-weight: 600; display: flex; align-items: center; gap: .8rem;
+}
+h3.sub::after { content: ""; height: 1px; flex: 1; background: var(--rule); }
+
+.sequence {
+  list-style: none; margin: 0; padding: 0; display: grid; gap: 1px;
+  background: var(--rule); border: 1px solid var(--rule); max-width: var(--measure);
+}
+.sequence li {
+  background: var(--surface); padding: .72rem .9rem; display: grid;
+  grid-template-columns: 9.5rem minmax(0,1fr); gap: .35rem 1rem; align-items: baseline;
+}
+.sequence .when { font-family: var(--mono); font-size: .66rem; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); font-weight: 600; }
+.sequence .what { font-size: .94rem; line-height: 1.5; }
+.sequence li[data-signal="block"] { border-left: 3px solid var(--brick); }
+.sequence li[data-signal="warn"] { border-left: 3px solid var(--gold); }
+.sequence li[data-signal="pass"] { border-left: 3px solid var(--forest); }
+.sequence li[data-signal="none"] { border-left: 3px solid var(--rule); }
+
+.code {
+  background: var(--code-bg); border: 1px solid var(--rule); border-radius: 3px; overflow: hidden;
+  max-width: min(100%, 86ch);
+}
+.code figcaption {
+  font-family: var(--mono); font-size: .66rem; letter-spacing: .06em; padding: .52rem .85rem;
+  color: var(--ink-3); border-bottom: 1px solid var(--rule); background: var(--surface-2);
+  display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
+}
+.code figcaption .tag { text-transform: uppercase; font-weight: 700; letter-spacing: .1em; font-size: .6rem; }
+.code figcaption .tag.block { color: var(--brick); }
+.code figcaption .tag.warn { color: var(--gold-ink); }
+.code figcaption .tag.pass { color: var(--forest); }
+.code figcaption .tag.none { color: var(--ink-3); }
+.code pre {
+  margin: 0; padding: .92rem 1rem; overflow-x: auto;
+  font-family: var(--mono); font-size: .775rem; line-height: 1.6; color: var(--ink); tab-size: 2;
+}
+.code pre code { background: none; border: 0; padding: 0; font-size: inherit; color: inherit; overflow-wrap: normal; }
+
+.callout, .takeaway {
+  border: 1px solid var(--rule); padding: .95rem 1.1rem; border-radius: 2px; max-width: var(--measure);
+}
+.callout { border-left: 4px solid var(--brick); background: var(--brick-wash); }
+.takeaway { border-left: 4px solid var(--forest); background: var(--forest-wash); }
+.callout .label, .takeaway .label {
+  font-family: var(--mono); font-size: .63rem; letter-spacing: .14em; text-transform: uppercase;
+  font-weight: 700; display: block; margin-bottom: .35rem;
+}
+.callout .label { color: var(--brick); }
+.takeaway .label { color: var(--forest); }
+.callout p, .takeaway p { font-size: .95rem; max-width: 62ch; }
+
+footer { margin-top: 2rem; border-top: 1px solid var(--rule); padding-top: 1.1rem; font-family: var(--mono); font-size: .68rem; color: var(--ink-3); display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+
+@media (min-width: 900px) {
+  .rung-head { grid-template-columns: 7.5rem minmax(0,1fr); gap: 0 2.5rem; }
+  .rung-body { grid-template-columns: 7.5rem minmax(0,1fr); gap: 1.35rem 2.5rem; }
+  .rung-body > * { grid-column: 2; }
+}
+@media (max-width: 899px) {
+  .masthead-top { flex-direction: column; }
+  .rung-index { flex-direction: row; align-items: center; }
+}
+@media (max-width: 620px) {
+  .sequence li { grid-template-columns: minmax(0,1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+
+</style>
+</head>
+<body>
+<div class="shell">
+
+<header class="masthead">
+  <div class="masthead-top">
+    <p class="eyebrow">Blood field guide <span class="sep">/</span> Harmonograph <span class="sep">/</span> Walkthrough</p>
+    <button class="theme-switch" id="theme-toggle" type="button" aria-label="Toggle colour theme">theme: auto</button>
+  </div>
+  <h1>Blood, by way of <em>Harmonograph</em></h1>
+  <p class="standfirst">A guided tour of a small native Blood app: values, ownership, typed effects, verification, and the idioms that make the language feel distinct.</p>
+  <p class="byline"><span class="by">Walkthrough</span><span class="name">Prime Agent</span><span class="role">from the repository · 28 Dec 2026</span></p>
+  <p class="provenance">Source: <a href="https://github.com/tacoda/harmonograph">github.com/tacoda/harmonograph</a> · Blood 0.0.25 · macOS arm64 · single HTML file, no dependencies</p>
+</header>
+<dl class="signals" aria-label="How to read the marks">
+  <div class="signal">
+    <span class="swatch block"></span>
+    <div><dt>Block</dt><dd>The compiler refuses it or a claim fails: borrow errors, moves, rejected specimens.</dd></div>
+  </div>
+  <div class="signal">
+    <span class="swatch warn"></span>
+    <div><dt>Watch the row</dt><dd>Declared effect or caveat: <code>needs</code>, <code>fails</code>, capability grants, unsafe boundaries.</dd></div>
+  </div>
+  <div class="signal">
+    <span class="swatch pass"></span>
+    <div><dt>Passes here</dt><dd>Verified on this machine: tests run, diagnostics checked, a real headless render.</dd></div>
+  </div>
+</dl>
+<nav class="railnav" aria-label="Sections">
+  <ol>
+    <li><a href="#s01"><span class="n">01</span> Mental model</a></li>
+    <li><a href="#s02"><span class="n">02</span> Package manifest</a></li>
+    <li><a href="#s03"><span class="n">03</span> curve.blood</a></li>
+    <li><a href="#s04"><span class="n">04</span> main.blood</a></li>
+    <li><a href="#s05"><span class="n">05</span> Tests</a></li>
+    <li><a href="#s06"><span class="n">06</span> Memory safety</a></li>
+    <li><a href="#s07"><span class="n">07</span> Typed effects</a></li>
+    <li><a href="#s08"><span class="n">08</span> Verification</a></li>
+    <li><a href="#s09"><span class="n">09</span> Other features</a></li>
+    <li><a href="#s10"><span class="n">10</span> Idioms &amp; next</a></li>
+    <li><a href="#s11"><span class="n">11</span> Toolbox</a></li>
+  </ol>
+</nav>
+<section class="rung" id="s01">
+  <div class="rung-head">
+    <div class="rung-index"><span class="num">01</span><div class="meter" role="img" aria-label="Section 1 of 11"><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+    <div class="rung-main"><h2>A Blood mental model</h2><p class="thesis">Blood reads like a stripped-down Rust with declarative UI and explicit effects. Values, capability rows, and tests are the three things to internalise first; the rest of the app falls out of them.</p><div class="chips"><span class="chip kind-rule"><b>rule</b> no let mut</span><span class="chip kind-make"><b>make</b> ownership modes</span><span class="chip kind-gate"><b>gate</b> needs / fails</span><span class="chip kind-pass"><b>pass</b> headless tests</span></div></div>
+  </div>
+  <div class="rung-body">
+
+<p>Harmonograph is four kinds of Blood artifact: <code>package.blood</code> (manifest), <code>curve.blood</code> (pure model), <code>main.blood</code> (native UI and reducer), and two sibling <code>*_tests.blood</code> files. Every file declares <code>namespace harmonograph</code>; files in the same package and namespace see each other directly, including <code>priv</code> helpers.</p>
+<h3 class="sub">Rust / Go / C → Blood</h3>
+<ol class="sequence">
+  <li data-signal="none"><span class="when">module</span><span class="what">Folder with <code>package.blood</code>; files declare <code>namespace</code>; same-namespace siblings see <code>priv</code> items. No import lines.</span></li>
+  <li data-signal="none"><span class="when">mutability</span><span class="what"><code>let x = ...</code> is mutable; no <code>let mut</code>. Permission lives on parameters and call sites: <code>x: T</code> reads, <code>mut x: T</code> exclusively borrows, <code>move x: T</code> takes ownership.</span></li>
+  <li data-signal="none"><span class="when">copy vs move</span><span class="what"><code>@derive(Copy)</code> opts into bitwise copy. Everything else is affine: moves at last use or <code>.clone()</code> / <code>.to_owned()</code>. No hidden refcounts on <code>Vec</code>, <code>str</code>, or <code>Box</code>.</span></li>
+  <li data-signal="none"><span class="when">borrows</span><span class="what">No <code>&amp;</code>, <code>&amp;mut</code>, or lifetime parameters. Indexing and slices produce <code>view</code> borrows tracked by origin; <code>view</code> is only named on returned borrows.</span></li>
+  <li data-signal="none"><span class="when">errors</span><span class="what">Functions declare <code>fails { E1, E2 }</code>; use <code>fail .Variant</code>, <code>?</code>, <code>??</code>, <code>try ... catch</code>, <code>let ... else</code>, <code>if x is .Some(v)</code>. Error values are ordinary data types.</span></li>
+  <li data-signal="none"><span class="when">effects</span><span class="what">Functions declare <code>needs { Service }</code>; roots wire implementations with <code>provide { Layer } { ... }</code>. A missing capability is a compile error.</span></li>
+  <li data-signal="none"><span class="when">traits</span><span class="what"><code>@derive(...)</code>, generics with <code>T: Trait</code>, methods as <code>fn Type.method(x: Type)</code>, and <code>impl Trait for Type</code>. No trait objects yet — use enums, generics, or services.</span></li>
+  <li data-signal="none"><span class="when">strings</span><span class="what"><code>str</code> owns its text and stores up to 23 bytes inline. Interpolate with <code>&quot;hi $name (${expr})&quot;</code>; no <code>+</code> on strings. Conversions use <code>.to_u64()</code>, <code>.to_f32()</code>; math lives under <code>std.f32.*</code>.</span></li>
+  <li data-signal="none"><span class="when">tests</span><span class="what">A bare <code>test &quot;...&quot; { ... }</code> in a sibling file; <code>assert</code>; seeded tests <code>(seed: u64, mut t: std.Tape)</code>. <code>blood test</code> skips unchanged results.</span></li>
+  <li data-signal="none"><span class="when">arithmetic</span><span class="what">Checked in every build: overflow, division by zero, and oversized shifts trap. <code>wrapping_add</code> / <code>wrapping_mul</code> make wrap explicit; <code>@overflow(wrap)</code> wraps a scope.</span></li>
+  <li data-signal="none"><span class="when">UI</span><span class="what">Declarative <code>draw(State, mut View&lt;Msg&gt;)</code> and reducer <code>on(mut State, Msg, Cmds&lt;Msg&gt;) -&gt; Cmds&lt;Msg&gt;</code>. State is plain data; messages and commands model every change.</span></li>
+  <li data-signal="pass"><span class="when">one-line summary</span><span class="what">Read-only by default; write explicitly with <code>mut</code>, transfer explicitly with <code>move</code>. Lifetime reasoning is inferred from origins.</span></li>
+</ol><aside class="callout"><span class="label">Orientation</span><p>Hold three ideas: values move or copy consciously; effects appear as rows in the signature; tests are part of the language, not a framework. Everything in the app follows from those.</p></aside>
+  </div>
+</section>
+<section class="rung" id="s02">
+  <div class="rung-head">
+    <div class="rung-index"><span class="num">02</span><div class="meter" role="img" aria-label="Section 2 of 11"><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+    <div class="rung-main"><h2><code>package.blood</code> — manifest and boundaries</h2><p class="thesis">The manifest is small, but it is where dependency and native-code boundaries are declared.</p><div class="chips"><span class="chip kind-config"><b>config</b> entry: namespace.fn</span><span class="chip kind-warn"><b>warn</b> allow_ffi / allow_callbacks</span><span class="chip kind-rule"><b>rule</b> caps and grants</span></div></div>
+  </div>
+  <div class="rung-body">
+<figure class="code"><figcaption><span>package.blood</span><span class="tag pass">pass</span></figcaption><pre><code>Package {
+    name: &quot;harmonograph&quot;
+    version: &quot;0.1.0&quot;
+    entry: &quot;harmonograph.main&quot;
+    deps: [
+        Dep { name: &quot;motion&quot;, source: .Blood },
+        Dep { name: &quot;ui&quot;, source: .Blood, allow_ffi: true, allow_callbacks: [&quot;blood_ui_live_relayout_cb&quot;] }
+    ]
+}</code></pre></figure>
+<ul>
+  <li><code>entry: "harmonograph.main"</code> is <code>namespace.function</code>: the compiler qualifies the public <code>main</code> in namespace <code>harmonograph</code>.</li>
+  <li><code>source: .Blood</code> pulls packages from the Blood repository at the pinned toolchain. <code>package.lock</code> records the commit, content hash, and transitive dependencies; <code>ui</code> itself pulls <code>abi</code>, <code>color</code>, <code>gpu</code>, <code>motion</code>, <code>ui.tokens</code>, and more.</li>
+  <li><code>allow_ffi: true</code> and <code>allow_callbacks</code> are permissions granted to the <code>ui</code> dependency, not to our code. <code>ui</code> contains the native window/GPU host; we write zero <code>ffi</code> in <code>harmonograph</code> and only use <code>ui.WindowHost</code> as a typed service.</li>
+  <li><code>caps</code> is omitted here, which means default host access. A hardened manifest would list <code>caps: [...]</code> and <code>grants:</code> for transitive dependencies; that is the package boundary Blood checks.</li>
+  <li>The project's <code>.blood/</code> store is gitignored; <code>package.lock</code> is committed. <code>blood pkg add ui --allow-ffi --allow-callback blood_ui_live_relayout_cb</code> wrote the dependency line and refreshed the lock.</li>
+</ul>
+
+  </div>
+</section>
+<section class="rung" id="s03">
+  <div class="rung-head">
+    <div class="rung-index"><span class="num">03</span><div class="meter" role="img" aria-label="Section 3 of 11"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+    <div class="rung-main"><h2><code>curve.blood</code> — the pure model</h2><p class="thesis">The pure core has no effects, no UI, and no heap ownership crossings. It is where Blood's value model reads most like Rust.</p><div class="chips"><span class="chip kind-make"><b>make</b> Copy data</span><span class="chip kind-rule"><b>rule</b> expressions are values</span><span class="chip kind-gate"><b>gate</b> no needs / fails</span><span class="chip kind-pass"><b>pass</b> tested pure math</span></div></div>
+  </div>
+  <div class="rung-body">
+
+<p>This file defines the pendulum parameters, the curve they draw, presets, and a deterministic randomizer. Nothing here imports a service, opens a file, or touches the UI.</p>
+<h3 class="sub">Data and visibility</h3>
+<figure class="code"><figcaption><span>curve.blood · parameters and state</span><span class="tag pass">pass</span></figcaption><pre><code>/// Pure model for the harmonograph: pendulum parameters and their curve.
+namespace harmonograph
+
+pub const SEGMENTS: u64 = 216
+pub const TURNS: f32 = 1.0
+pub const PRESET_NAMES: [str; 3] = [&quot;Lattice&quot;, &quot;Bloom&quot;, &quot;Coil&quot;]
+
+@derive(Copy)
+pub struct Params {
+    pub ratio_x: f32 = 2.0
+    pub ratio_y: f32 = 3.0
+    pub phase_pi: f32 = 0.5
+    pub damping: f32 = 0.012
+}
+
+@derive(Copy)
+pub struct State {
+    pub params: Params = Params {}
+    pub drawn: u64 = SEGMENTS
+    pub plotting: bool = false
+    pub tick: u64 = 0
+    pub seed: u64 = 0x2545F4914F6CDD1D
+}</code></pre></figure>
+<ul>
+  <li><code>@derive(Copy)</code> is opt-in. <code>Params</code> and <code>State</code> are primitive aggregates, so copying is free. Add a <code>Vec&lt;str&gt;</code> and the type becomes affine; the compiler then asks you to borrow or move explicitly.</li>
+  <li>Field defaults replace constructors: <code>Params {}</code> and <code>State {}</code> are complete values. Struct update syntax (<code>Params { ratio_x: 4.0, ..p }</code>) exists when you want one field changed.</li>
+  <li><code>pub</code> marks exported types and fields; <code>priv</code> marks hidden helpers and constants. Tests in the same namespace can see <code>priv</code> items.</li>
+  <li><code>PRESET_NAMES</code> is a fixed array of owned strings (<code>[str; 3]</code>); it auto-borrows to <code>[str]</code> parameters.</li>
+</ul>
+<h3 class="sub">Choices as expressions</h3>
+<figure class="code"><figcaption><span>curve.blood · match, for, early return</span><span class="tag pass">pass</span></figcaption><pre><code>pub fn params_for(index: u64) -&gt; Params {
+    match index {
+        0 =&gt; Params { ratio_x: 2.0, ratio_y: 3.0, phase_pi: 0.5, damping: 0.012 },
+        1 =&gt; Params { ratio_x: 3.0, ratio_y: 4.0, phase_pi: 0.25, damping: 0.028 },
+        2 =&gt; Params { ratio_x: 2.0, ratio_y: 5.0, phase_pi: 0.0, damping: 0.060 },
+        _ =&gt; Params {},
+    }
+}
+
+pub fn preset_index(p: Params) -&gt; u64 {
+    for i in 0..PRESET_COUNT {
+        if near_params(p, params_for(i)) { return i }
+    }
+    PRESET_COUNT
+}
+
+priv fn near(a: f32, b: f32) -&gt; bool {
+    std.f32.abs(a - b) &lt; 0.0001
+}</code></pre></figure>
+<ul>
+  <li><code>match</code> is an expression with integer literal patterns and a <code>_</code> wildcard; no <code>return</code> in the arms.</li>
+  <li>Blocks return their last expression. <code>1..=n</code> is an inclusive range; <code>0..N</code> is not. Early <code>return</code> works inside <code>for</code>.</li>
+  <li>Floating comparison uses <code>near</code> and <code>near_params</code>, not <code>==</code>: floats are approximate, and the app deliberately does not derive <code>Eq</code> for <code>Params</code>.</li>
+</ul>
+<h3 class="sub">Math, types, conversions</h3>
+<figure class="code"><figcaption><span>curve.blood · point_at</span><span class="tag pass">pass</span></figcaption><pre><code>pub fn point_at(p: Params, i: u64) -&gt; (f32, f32) {
+    let t = (i.to_f32() / SEGMENTS.to_f32()) * TURNS * std.f32.TAU
+    let decay = std.f32.exp(-p.damping * t)
+    let phase = p.phase_pi * std.f32.PI
+    (
+        std.f32.sin(p.ratio_x * t + phase) * decay,
+        std.f32.sin(p.ratio_y * t) * decay,
+    )
+}</code></pre></figure>
+<ul>
+  <li><code>p</code> is a read borrow by default; no copy or clone is implied by the parameter list.</li>
+  <li>Scalar conversions are methods: <code>i.to_f32()</code>. Math functions are qualified free functions: <code>std.f32.sin</code>, <code>std.f32.exp</code>, constants <code>std.f32.TAU</code>, <code>std.f32.PI</code>.</li>
+  <li>Tuples are return values; callers destructure with <code>let (x, y) = point_at(p, i)</code>. Literal suffixes are only needed when inference cannot fix a type.</li>
+</ul>
+<h3 class="sub">Methods and state transitions</h3>
+<figure class="code"><figcaption><span>curve.blood · methods with an explicit receiver</span><span class="tag pass">pass</span></figcaption><pre><code>pub fn State.settle(mut s: State) {
+    s.plotting = false
+    s.drawn = SEGMENTS
+}
+
+/// Starts a fresh pen trace and returns its generation token.
+pub fn State.begin_trace(mut s: State) -&gt; u64 {
+    s.tick += 1
+    s.drawn = 0
+    s.plotting = true
+    s.tick
+}</code></pre></figure>
+<ul>
+  <li><code>fn State.settle(mut s: State)</code> is a method without an <code>impl</code> block. The receiver is just the first parameter and carries its ownership mode.</li>
+  <li><code>mut s</code> is an exclusive borrow, not a copy. Calling <code>s.settle()</code> supplies that borrow automatically; dot calls do not spell <code>mut</code>.</li>
+  <li><code>tick</code> is a generation token: restarting a trace increments it, and old scheduled ticks become stale. That replaces a mutable timer handle with one <code>u64</code> in state.</li>
+</ul>
+<h3 class="sub">Deterministic randomness, explicit wrapping</h3>
+<figure class="code"><figcaption><span>curve.blood · SplitMix64 without ambient RNG</span><span class="tag pass">pass</span></figcaption><pre><code>priv fn next_random(seed: u64) -&gt; u64 {
+    let a = seed.wrapping_add(0x9E3779B97F4A7C15)
+    let b = (a ^ (a &gt;&gt; 30)).wrapping_mul(0xBF58476D1CE4E5B9)
+    let c = (b ^ (b &gt;&gt; 27)).wrapping_mul(0x94D049BB133111EB)
+    c ^ (c &gt;&gt; 31)
+}
+
+pub fn randomize_from(seed: u64) -&gt; (Params, u64) {
+    let a = next_random(seed)
+    let b = next_random(a)
+    let pair = RATIO_PAIRS[a % RATIO_PAIRS.len()]
+    let params = Params {
+        ratio_x: pair.0.to_f32()
+        ratio_y: pair.1.to_f32()
+        phase_pi: (b % 21).to_f32() * 0.05
+        damping: (4 + ((a &gt;&gt; 32) % 69)).to_f32() * 0.001
+    }
+    (params, next_random(b))
+}</code></pre></figure>
+<p>Normal <code>+</code> and <code>*</code> are checked in every build, so intentional wraparound uses <code>wrapping_add</code> / <code>wrapping_mul</code>. <code>randomize_from</code> is pure: seed in, parameters and next seed out. The parameters land on the slider steps, so the UI never sees an out-of-grid value.</p>
+<aside class="takeaway"><span class="label">Takeaway</span><p>The pure model is one Copy value with no service rows. That is why it can be tested exhaustively and read from draw without ownership ceremony.</p></aside>
+  </div>
+</section>
+<section class="rung" id="s04">
+  <div class="rung-head">
+    <div class="rung-index"><span class="num">04</span><div class="meter" role="img" aria-label="Section 4 of 11"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+    <div class="rung-main"><h2><code>main.blood</code> — messages, draw, commands</h2><p class="thesis">The UI is a reducer around one state value: declarative frames on the way out, messages and deferred commands on the way back in.</p><div class="chips"><span class="chip kind-make"><b>make</b> draw / on</span><span class="chip kind-rule"><b>rule</b> state + Msg</span><span class="chip kind-gate"><b>gate</b> commands</span><span class="chip kind-pass"><b>pass</b> headless UI</span></div></div>
+  </div>
+  <div class="rung-body">
+
+<p><code>main.blood</code> owns the window geometry, the message enum, the frame declaration, the canvas painter, and the reducer. The shape is the classic state + message loop, written with Blood values.</p>
+<h3 class="sub">Messages are data</h3>
+<figure class="code"><figcaption><span>main.blood · the complete message type</span><span class="tag pass">pass</span></figcaption><pre><code>@derive(Copy)
+pub enum Msg {
+    SetX(f32),
+    SetY(f32),
+    SetPhase(f32),
+    SetDamping(f32),
+    PickPreset(u64),
+    Randomize,
+    Replay,
+    Tick(u64),
+}</code></pre></figure>
+<p>Every change the UI can make is a value in this enum. It is <code>Copy</code>: no heap, no closures, and a scheduled timer can store a message directly. Tuple variants carry payloads; unit variants carry none. Leading-dot construction (<code>.SetX(x)</code>, <code>.Tick(gen)</code>) infers the enum from context.</p>
+<h3 class="sub">Generic helpers and callback parameters</h3>
+<figure class="code"><figcaption><span>main.blood · control_row&lt;Msg&gt;</span><span class="tag pass">pass</span></figcaption><pre><code>priv fn control_row&lt;Msg: std.Clone&gt;(
+    mut v: ui.View&lt;Msg&gt;,
+    key: str,
+    label: str,
+    readout: str,
+    value: f32,
+    spec: ui.kit.SliderSpec,
+    on_change: |f32| -&gt; Msg,
+) {
+    let t = ui.Theme.dark()
+    let label_st = v.style(ui.Style { font: ui.Font.sized(12.0, ui.FACE_MEDIUM), color: .Some(t.text) })
+    let value_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_MONO), color: .Some(t.muted) })
+    v.col(key, ui.Box { gap: 4.0 }) { mut v =&gt;
+        v.row(&quot;head&quot;, ui.Box { align: .Center }) { mut v =&gt;
+            v.text(&quot;label&quot;, label, label_st)
+            v.space()
+            v.text(&quot;value&quot;, readout, value_st)
+        }
+        ui.kit.slider(mut v, &quot;slider&quot;, label, value, spec, .Dark, on_change)
+    }
+}</code></pre></figure>
+<ul>
+  <li><code>&lt;Msg: std.Clone&gt;</code> is a trait bound, like Rust: <code>ui.kit.slider</code> requires it, so the helper carries it too.</li>
+  <li><code>|f32| -&gt; Msg</code> is a callback parameter type. Callers pass closure literals: <code>{ x =&gt; .SetX(x) }</code>. Closures borrow by default; capturing closures can be passed straight to a call, but only capture-free function values can be stored long-term.</li>
+  <li><code>v.style(ui.Style { ... })</code> interns a style for this frame and returns a <code>ui.StyleId</code>. Style ids must not be stored across frames; construct styles each draw.</li>
+  <li><code>ui.Box</code> is layout only (<code>gap</code>, <code>w</code>, <code>h</code>, <code>align</code>, <code>justify</code>); <code>ui.Style</code> is visual (background, border, font, color, radius, opacity).</li>
+  <li><code>v.col(key, box) { mut v =&gt; ... }</code> is a trailing-closure builder. The inner <code>v</code> inherits <code>mut</code> because the container callback takes a mutable view.</li>
+</ul>
+<h3 class="sub">draw: a pure description of the frame</h3>
+<figure class="code"><figcaption><span>main.blood · draw (excerpt)</span><span class="tag pass">pass</span></figcaption><pre><code>pub fn draw(s: State, mut v: ui.View&lt;Msg&gt;) {
+    let t = ui.Theme.dark()
+    let root_st = v.style(ui.Style { bg: .Some(t.bg), pad: ui.Insets.all(20.0) })
+    ...
+    v.col(&quot;root&quot;, ui.Box { h: .Fill, gap: 14.0, style: root_st }) { mut v =&gt;
+        v.key(ui.KeyIn.Space, ui.Mods {}, .Replay)
+        v.key(ui.KeyIn.Char { ch: &#x27;r&#x27; }, ui.Mods {}, .Randomize)
+        v.key(ui.KeyIn.Char { ch: &#x27;1&#x27; }, ui.Mods {}, .PickPreset(0))
+        v.row(&quot;header&quot;, ui.Box { align: .Center, gap: 12.0 }) { mut v =&gt;
+            v.col(&quot;titles&quot;, ui.Box { gap: 1.0 }) { mut v =&gt;
+                v.text(&quot;title&quot;, &quot;Harmonograph&quot;, title_st)
+                v.text(&quot;subtitle&quot;, &quot;A two-pendulum drawing machine&quot;, sub_st)
+            }
+            v.space()
+            ui.kit.badge(mut v, &quot;live&quot;, if s.plotting { &quot;tracing&quot; } else { &quot;ready&quot; },
+                if s.plotting { .Warn } else { .Neutral }, .Dark)
+            ui.kit.badge(mut v, &quot;ratio&quot;,
+                &quot;${s.params.ratio_x.to_u64()} : ${s.params.ratio_y.to_u64()}&quot;, .Accent, .Dark)
+        }
+        v.row(&quot;body&quot;, ui.Box { h: .Fill, gap: 16.0 }) { mut v =&gt;
+            v.col(&quot;stage&quot;, ui.Box { h: .Fill, style: stage_st, pad: ui.Insets.all(10.0) }) { mut v =&gt;
+                v.canvas(&quot;plot&quot;, ui.Size { w: PLOT_W, h: PLOT_H }) { mut c, _ =&gt; paint_plot(s, mut c) }
+            }
+            v.col(&quot;sidebar&quot;, ui.Box { w: .Fixed { pt: SIDEBAR_W }, h: .Fill, gap: 12.0, style: panel_st }) { mut v =&gt;
+                control_row(mut v, &quot;fx&quot;, &quot;X frequency&quot;, ..., { x =&gt; .SetX(x) })
+                // ... three more control rows, presets, equation text ...
+                v.space()
+                ui.kit.button(mut v, &quot;randomize&quot;, &quot;Randomize&quot;, primary, .Dark, .Randomize)
+                ui.kit.button(mut v, &quot;trace&quot;, &quot;Trace again&quot;, secondary, .Dark, .Replay)
+            }
+        }
+        v.row(&quot;footer&quot;, ui.Box { align: .Center }) { mut v =&gt;
+            v.text(&quot;hint&quot;, &quot;Space  trace again      R  randomize      1-3  presets&quot;, hint_st)
+            v.space()
+            v.text(&quot;status&quot;, if s.plotting { &quot;drawing...&quot; } else { &quot;${SEGMENTS} points&quot; }, hint_st)
+        }
+    }
+}</code></pre></figure>
+<ul>
+  <li><code>draw</code> takes <code>s: State</code> as a read borrow and <code>mut v: ui.View&lt;Msg&gt;</code> as an exclusive borrow of the frame builder. It cannot mutate app state.</li>
+  <li>Keys (<code>"root"</code>, <code>"body"</code>, <code>"sidebar"</code>, <code>"fx"</code>, <code>"randomize"</code>) are stable node identities. They form paths used for hit testing, focus, commands, and tests: <code>ui.key("root").child("body").child("sidebar").child("randomize")</code>.</li>
+  <li><code>.Fill</code>, <code>.Fixed { pt: N }</code>, <code>.Hug</code> size nodes; <code>v.space()</code> flexes. <code>ui.kit.*</code> supplies themed controls; <code>.Dark</code> selects the kit theme.</li>
+  <li><code>v.key(...)</code> matches modifiers exactly; <code>ui.KeyIn.Char { ch: 'r' }</code> is a character event. The <code>if</code> expressions choose strings and enum variants in place.</li>
+</ul>
+<h3 class="sub">The canvas painter</h3>
+<figure class="code"><figcaption><span>main.blood · paint_plot (excerpt)</span><span class="tag pass">pass</span></figcaption><pre><code>priv fn paint_plot(s: State, mut c: ui.canvas.Ctx) {
+    ...
+    let ring_a = ui.canvas.StrokeStyle {
+        width: 1.4
+        ink: t.accent.with_alpha(0.22)
+        caps: ui.CAP_ROUND
+        drift: ui.canvas.Drift.Spin { rad_per_s: 0.16 }
+    }
+    c.arc(center, radius * 1.12, 0.35, 1.55, ring_a)
+    ...
+    let visible = if s.plotting { s.drawn } else { SEGMENTS }
+    let end = if visible &gt; SEGMENTS { SEGMENTS } else { visible }
+    let gold = ui.Color.srgb(224, 174, 87, 1.0)
+    let start = point_at(s.params, 0)
+    let pen = ui.canvas.Pt.new(cx + start.0 * radius, cy - start.1 * radius)
+    for i in 0..end {
+        let p = point_at(s.params, i + 1)
+        let next = ui.canvas.Pt.new(cx + p.0 * radius, cy - p.1 * radius)
+        let f = (i + 1).to_f32() / SEGMENTS.to_f32()
+        let ink = ui.Color.mix_srgb(t.accent, gold, f).with_alpha(1.0 - 0.42 * f)
+        let st = ui.canvas.StrokeStyle { width: 2.5 - 1.0 * f, ink, caps: ui.CAP_ROUND }
+        c.line(pen, next, st)
+        pen = next
+    }
+    let tip_at = point_at(s.params, end)
+    let tip = ui.canvas.Pt.new(cx + tip_at.0 * radius, cy - tip_at.1 * radius)
+    let dot = ui.canvas.StrokeStyle { width: 3.0, ink: ui.Color.srgb(255, 244, 214, 0.95), caps: ui.CAP_ROUND }
+    c.arc(tip, 3.2, 0.0, std.f32.TAU, dot)
+}</code></pre></figure>
+<ul>
+  <li>The painter borrows <code>mut c: ui.canvas.Ctx</code>; all its values are <code>Copy</code> (points, colors, stroke styles). The loop allocates nothing.</li>
+  <li>One canvas has hard budgets: <code>CTX_STROKES = 256</code>, <code>CTX_TRIS = 128</code>. We emit 216 curve segments + 2 axes + 2 arcs + 1 tip dot = 221 strokes; over-budget strokes are dropped and flagged. Tests assert the budget.</li>
+  <li><code>Drift.Spin</code> is paint-only animation: the host moves those arcs with time without calling <code>draw</code> again. State-driven changes need draw; decorative motion can live entirely in the renderer.</li>
+  <li><code>Color.srgb</code>, <code>mix_srgb</code>, and <code>with_alpha</code> construct colors in sRGB space; <code>ui.Theme.dark()</code> supplies <code>bg</code>, <code>surface</code>, <code>border</code>, <code>text</code>, <code>muted</code>, <code>subtle</code>, <code>accent</code>.</li>
+</ul>
+<h3 class="sub">The reducer and commands</h3>
+<figure class="code"><figcaption><span>main.blood · the whole reducer</span><span class="tag pass">pass</span></figcaption><pre><code>pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds&lt;Msg&gt;) -&gt; ui.Cmds&lt;Msg&gt; {
+    match msg {
+        .SetX(v) =&gt; { s.params.ratio_x = v; s.settle() }
+        .SetY(v) =&gt; { s.params.ratio_y = v; s.settle() }
+        .SetPhase(v) =&gt; { s.params.phase_pi = v; s.settle() }
+        .SetDamping(v) =&gt; { s.params.damping = v; s.settle() }
+        .PickPreset(i) =&gt; { s.params = params_for(i); s.settle() }
+        .Randomize =&gt; {
+            let (next_params, next_seed) = randomize_from(s.seed)
+            s.params = next_params
+            s.seed = next_seed
+            let gen = s.begin_trace()
+            cmds.after(std.time.millis(16), .Tick(gen))
+        }
+        .Replay =&gt; {
+            let gen = s.begin_trace()
+            cmds.after(std.time.millis(16), .Tick(gen))
+        }
+        .Tick(gen) =&gt; {
+            if s.plotting &amp;&amp; gen == s.tick {
+                let next = s.drawn + TRACE_STEP
+                if next &gt;= SEGMENTS {
+                    s.drawn = SEGMENTS
+                    s.plotting = false
+                } else {
+                    s.drawn = next
+                    cmds.after(std.time.millis(16), .Tick(gen))
+                }
+            }
+        }
+    }
+    cmds
+}</code></pre></figure>
+<ul>
+  <li><code>mut s: State</code> is an exclusive borrow from the UI driver. This is the only place app state changes.</li>
+  <li><code>move msg: Msg</code> and <code>move cmds: ui.Cmds&lt;Msg&gt;</code> mirror the callback type <code>ui.run</code> expects. <code>ui.Cmds</code> is not <code>Copy</code>; <code>on</code> owns it and returns it for the runtime to run.</li>
+  <li><code>cmds.after(std.time.millis(16), .Tick(gen))</code> schedules a message. Commands are deferred effects (focus, animation, quit, timers); the app's own state machine remains pure.</li>
+  <li>The <code>gen == s.tick</code> guard makes an old timer chain stale when a replay is restarted. One <code>u64</code> replaces a mutable timer handle and makes cancellation testable.</li>
+</ul>
+<h3 class="sub">Entry point and the typed host</h3>
+<figure class="code"><figcaption><span>main.blood · main provides the host service</span><span class="tag pass">pass</span></figcaption><pre><code>pub fn main() -&gt; u8 {
+    provide { ui.WindowHost } { ui.run(&quot;Harmonograph&quot;, WINDOW_W, WINDOW_H, State {}, draw, on) }
+}</code></pre></figure>
+<p><code>ui.run</code> declares <code>needs { ui.WindowHost }</code>. <code>main</code> provides the live host implementation around the call; nothing is ambient. Tests never provide it — the headless window object stands in. <code>main</code> returns <code>u8</code>: <code>0</code> is a clean exit and <code>2</code> means the window failed to open. Uncaught failures print <code>blood failure:</code> and exit 1.</p>
+<aside class="takeaway"><span class="label">Takeaway</span><p>No widgets or watchers live in State: messages in, state and commands out. draw is a function of State, and the painter is a function of State and Ctx.</p></aside>
+  </div>
+</section>
+<section class="rung" id="s05">
+  <div class="rung-head">
+    <div class="rung-index"><span class="num">05</span><div class="meter" role="img" aria-label="Section 5 of 11"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+    <div class="rung-main"><h2>Tests — pure and headless UI</h2><p class="thesis">Tests are Blood declarations, not a separate framework. The UI tests call the same draw and on functions with a headless window and deterministic text metrics.</p><div class="chips"><span class="chip kind-pass"><b>pass</b> 12 tests passing</span><span class="chip kind-rule"><b>rule</b> sibling *_tests.blood</span><span class="chip kind-make"><b>make</b> ui.Scene / headless</span><span class="chip kind-gate"><b>gate</b> stroke budget</span></div></div>
+  </div>
+  <div class="rung-body">
+
+<p><code>curve_tests.blood</code> and <code>main_tests.blood</code> live in the same namespace as the code, so they can call private helpers and constants without exports or wrappers.</p>
+<h3 class="sub">Pure tests</h3>
+<figure class="code"><figcaption><span>curve_tests.blood · a pure test</span><span class="tag pass">pass</span></figcaption><pre><code>test &quot;damping shrinks the pendulum swing&quot; {
+    let free = Params { ratio_x: 1.0, ratio_y: 1.0, phase_pi: 0.5, damping: 0.0 }
+    let damped = Params { ratio_x: 1.0, ratio_y: 1.0, phase_pi: 0.5, damping: 0.05 }
+    let (xf, _) = point_at(free, SEGMENTS)
+    let (xd, _) = point_at(damped, SEGMENTS)
+    assert close(xf, 1.0)
+    assert close(xd, std.f32.exp(-0.05 * TURNS * std.f32.TAU))
+    assert xd &lt; xf
+}</code></pre></figure>
+<ul>
+  <li><code>test "..." { ... }</code> is a declaration with a body returning <code>()</code>. <code>assert</code> prints concrete value diffs on failure.</li>
+  <li>Private test helpers such as <code>presets_are_distinct()</code> are ordinary functions in the test file.</li>
+  <li>Ranges can be inclusive (<code>0..=SEGMENTS</code>); tuples destructure with <code>_</code> for ignored fields.</li>
+</ul>
+<h3 class="sub">Headless UI tests</h3>
+<figure class="code"><figcaption><span>main_tests.blood · activation without a display</span><span class="tag pass">pass</span></figcaption><pre><code>test &quot;the window lays out the plot and the Randomize button reshapes the curve&quot; {
+    let state = State {}
+    let scene = ui.Scene.open&lt;Msg&gt;(64, WINDOW_W, WINDOW_H)
+    let shell = ui.Window.headless(.Dark)
+    let _ = scene.step_with(state, mut shell, ui.OutlineText {}, draw)
+
+    let plot = ui.key(&quot;root&quot;).child(&quot;body&quot;).child(&quot;stage&quot;).child(&quot;plot&quot;)
+    let .Some(rect) = scene.rect_of(plot) else { assert false; return }
+    assert std.f32.abs(rect.w - PLOT_W) &lt; 0.01
+    assert std.f32.abs(rect.h - PLOT_H) &lt; 0.01
+
+    let randomize = ui.key(&quot;root&quot;).child(&quot;body&quot;).child(&quot;sidebar&quot;).child(&quot;randomize&quot;)
+    scene.input_with(mut state, .Activate { id: randomize }, draw, on)
+    assert preset_index(state.params) == PRESET_COUNT
+    assert state.plotting &amp;&amp; state.drawn == 0 &amp;&amp; state.tick == 1
+}</code></pre></figure>
+<ul>
+  <li><code>ui.Scene.open&lt;Msg&gt;(64, WINDOW_W, WINDOW_H)</code> is the headless UI runtime: node-capacity hint 64 and logical window size.</li>
+  <li><code>ui.Window.headless(.Dark)</code> is a window object with no OS window; <code>ui.OutlineText {}</code> gives deterministic text measurements. Together they replace the live <code>ui.WindowHost</code>.</li>
+  <li><code>scene.step_with(state, mut shell, text, draw)</code> builds and measures one frame. <code>scene.input_with(mut state, .Activate { id }, draw, on)</code> routes a semantic activation through the same draw → message → on loop as the real host.</li>
+  <li><code>ui.dispatch_with(mut scene, mut state, msg, draw, on)</code> feeds a message directly for reducer tests.</li>
+  <li><code>let .Some(rect) = scene.rect_of(plot) else { assert false; return }</code> is Blood's <code>let ... else</code> on <code>Option</code>: the else branch must diverge. Also common: <code>if x is .Some(v)</code>, <code>while step() is .Some(v)</code>, <code>match</code>.</li>
+  <li>Other tests check a full frame stays under <code>ui.canvas.CTX_STROKES</code>, a partial trace paints only the prefix, and the plot and buttons remain inside the 940×660 window.</li>
+  <li>Current result: <code>blood test</code> reports 12 passed, 0 failed; <code>blood check</code> and <code>blood lint</code> are clean. <code>blood test</code> skips unchanged tests via its cache.</li>
+</ul>
+<p>Useful switches: <code>blood test -k text</code>, <code>--list</code>, <code>--show-output</code>, <code>--trace</code>, <code>--seeds</code>, <code>--fuzz</code>, <code>--replay TOKEN</code>, <code>--engine vm|native</code>. Exit code 2 means zero tests matched.</p>
+<aside class="takeaway"><span class="label">Takeaway</span><p>draw and on are ordinary functions, so the UI can be driven without a window. That is the payoff of keeping effects at the edge.</p></aside>
+  </div>
+</section>
+<section class="rung" id="s06">
+  <div class="rung-head">
+    <div class="rung-index"><span class="num">06</span><div class="meter" role="img" aria-label="Section 6 of 11"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div></div>
+    <div class="rung-main"><h2>Memory safety and ownership</h2><p class="thesis">Blood keeps Rust's ownership discipline but removes two surface areas: there are no lifetime parameters and no & / &mut syntax. You write parameter modes; the checker tracks where every view came from.</p><div class="chips"><span class="chip kind-gate"><b>gate</b> verified diagnostics</span><span class="chip kind-make"><b>make</b> view origins</span><span class="chip kind-rule"><b>rule</b> Copy / affine / linear</span><span class="chip kind-warn"><b>warn</b> documented gaps</span></div></div>
+  </div>
+  <div class="rung-body">
+
+<h3 class="sub">Call-site rules, with verified diagnostics</h3>
+<ol class="sequence">
+  <li data-signal="none"><span class="when">x: T</span><span class="what">Read borrow. Callee cannot write through it.</span></li>
+  <li data-signal="none"><span class="when">mut x: T</span><span class="what">Exclusive borrow. Call sites write <code>f(mut x)</code>; method calls supply the receiver borrow automatically.</span></li>
+  <li data-signal="none"><span class="when">move x: T</span><span class="what">Takes ownership. Call sites write <code>f(move x)</code>; use <code>.clone()</code> when you need two owners.</span></li>
+  <li data-signal="none"><span class="when">let x = ...</span><span class="what">Binding is mutable. There is no <code>let mut</code>; <code>mut</code> marks borrows and calls.</span></li>
+</ol>
+<p>These are real compiler messages from this toolchain, not paraphrases.</p>
+<figure class="code"><figcaption><span>rejected · mutate a read parameter</span><span class="tag block">block</span></figcaption><pre><code>pub fn bump(x: u64) {
+    x += 1
+}
+
+[check] rejected cannot_mutate_immutable_borrow: this parameter is a read borrow,
+so it cannot be written through: declare it `mut` in the signature (`mut x: T`)
+and pass `mut x` at every call site, or mutate an owned `x.clone()`</code></pre></figure><figure class="code"><figcaption><span>rejected · use after move</span><span class="tag block">block</span></figcaption><pre><code>fn devour(move v: Vec&lt;u8&gt;) -&gt; u64 { v.len() }
+
+pub fn twice() -&gt; u64 {
+    let v: Vec&lt;u8&gt; = [1, 2, 3]
+    let a = devour(move v)
+    let b = devour(move v)
+    a + b
+}
+
+[access] rejected use_after_move: use of moved value `v` (moved at expr 7)
+  — `.clone()` `v` before moving it
+  at line 7: `v` moved here</code></pre></figure><figure class="code"><figcaption><span>rejected · view escapes its owner</span><span class="tag block">block</span></figcaption><pre><code>pub fn tail() -&gt; view str {
+    let s = &quot;this string is longer than twenty three bytes&quot;
+    s[4..8]
+}
+
+[access] rejected view_escapes: borrowed view (borrowed at expr 3)
+  hint: the view borrows local `s` past its scope: write `.clone()` where
+  the view is kept (a local cannot escape via `from`), or `move` `s` if it is owned</code></pre></figure>
+<h3 class="sub">The rules in one page</h3>
+<ul>
+  <li><strong>Views have origins.</strong> <code>v[i]</code>, <code>v[i].field</code>, slices <code>s[a..b]</code>, and <code>for x in v</code> borrow. The checker tracks the owner, ends a loan at the holder's last use, and refuses writes while a live view needs the place. <code>view</code> appears only when you need to name a borrowed return; <code>from { a, b }</code> caps which origins a returned view may carry.</li>
+  <li><strong>Owners and views are distinct.</strong> <code>str</code> is 24 bytes with up to 23 bytes inline; <code>Vec&lt;T&gt;</code> and <code>Box&lt;T&gt;</code> own buffers. <code>s[a..b]</code> is a view, not a copy; <code>.clone()</code>, <code>.to_owned()</code>, and <code>.to_vec()</code> make owners. <code>get_view</code> borrows, <code>get_cloned</code> clones; no hidden reference counting or copy-on-write.</li>
+  <li><strong>Sharing is explicit.</strong> <code>Shared&lt;T&gt;</code> (linear, atomic RC), <code>Channel&lt;T&gt;</code>, and <code>std.sys.Waker</code> are the shared-state tools. Workers reach shareable services and state (<code>Mutex</code>, <code>Atomic</code>); ordinary local borrows stay inside a task.</li>
+  <li><strong>Ownership class is declared once.</strong> <code>@derive(Copy)</code> copies bitwise; default types are affine (move or clone); <code>linear</code> types must be consumed exactly once (<code>linear_not_consumed</code>). <code>std.os.Fd</code>, <code>Task</code>, and <code>Shared&lt;T&gt;</code> are linear; <code>defer</code> and <code>errdefer</code> run structured cleanup.</li>
+  <li><strong>Arithmetic is checked in every build.</strong> Overflow, division by zero, and oversized shifts trap in dev and release. Intentional wrap is <code>wrapping_add</code> / <code>wrapping_mul</code> or <code>@overflow(wrap)</code>. Float-to-integer conversions truncate and saturate (NaN maps to 0); integer widening/narrowing preserves low bits or sign/zero-extends.</li>
+  <li><strong>Known limits.</strong> The ownership checker has documented gaps in the repository's SECURITY.md, and crypto/TLS are unaudited. Application code writes no <code>unsafe</code>: raw FFI lives in packages whose manifest grants <code>allow_ffi</code> (here, <code>ui</code>), and callbacks are whitelisted by name.</li>
+</ul>
+<aside class="callout"><span class="label">In Harmonograph</span><p>The app leans lightly on this because State and Params are Copy primitives and draw borrows state. Add a Vec<str> or a settings file and the affine/borrow rules become visible — with these diagnostics when you get them wrong.</p></aside>
+  </div>
+</section>
+<section class="rung" id="s07">
+  <div class="rung-head">
+    <div class="rung-index"><span class="num">07</span><div class="meter" role="img" aria-label="Section 7 of 11"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i></div></div>
+    <div class="rung-main"><h2>Typed effects: needs, provide, fails</h2><p class="thesis">Effects are rows in the signature. needs names required services; fails names error values; roots wire implementations with provide. Missing capability or unhandled failure is a compile error.</p><div class="chips"><span class="chip kind-gate"><b>gate</b> needs / provide</span><span class="chip kind-warn"><b>warn</b> fails rows</span><span class="chip kind-rule"><b>rule</b> caps and grants</span><span class="chip kind-make"><b>make</b> MemFs tests</span></div></div>
+  </div>
+  <div class="rung-body">
+
+<p>Harmonograph's one visible effect is the host window:</p>
+<figure class="code"><figcaption><span>ui.run needs the host; main provides it</span><span class="tag pass">pass</span></figcaption><pre><code>// In pkg/ui: the signature includes
+pub fn run&lt;S, Msg: ...&gt;(...) -&gt; u8 needs { ui.WindowHost }
+
+// In our app: the root provides the live implementation
+pub fn main() -&gt; u8 {
+    provide { ui.WindowHost } { ui.run(&quot;Harmonograph&quot;, WINDOW_W, WINDOW_H, State {}, draw, on) }
+}</code></pre></figure>
+<p>I verified a filesystem example in a scratch package to see the failure side too:</p>
+<figure class="code"><figcaption><span>verified · needs, fails, and a MemFs test</span><span class="tag pass">pass</span></figcaption><pre><code>pub fn read_size(path: str) -&gt; u64
+    needs { std.sys.Fs }
+    fails { std.sys.IoError, std.Overflow, std.Malformed } {
+    let text = std.sys.Fs.read_text(path)?
+    std.num.parse_u64(text.trim())
+}
+
+test &quot;memory filesystem replaces the host&quot; {
+    provide { std.sys.MemFs } {
+        std.sys.write_text(&quot;size.txt&quot;, &quot;42\n&quot;)?
+        assert read_size(&quot;size.txt&quot;)? == 42
+    }
+}</code></pre></figure><figure class="code"><figcaption><span>rejected · missing effect row and failure row</span><span class="tag block">block</span></figcaption><pre><code>[check] rejected service_wiring: this call needs `std.sys.Fs`,
+which the enclosing definition does not hold — write `needs { std.sys.Fs }`
+on it, or provide it at the root
+
+[check] rejected unhandled_failure: `std.num.parse_u64` raises `std.Overflow`,
+`std.Malformed`, which are not handled here — write `try ...`, or handle them
+with `catch` ... or propagate with `?` and declare them in `fails`.</code></pre></figure>
+<h3 class="sub">Failures as values</h3>
+<ul>
+  <li><code>fails { E }</code> declares the error set; <code>fail .BadInput</code> raises a variant and infers the type where unique. Error types must satisfy <code>Discard</code> (ordinary structs/enums); the return type stays <code>T</code>, not <code>Result&lt;T, E&gt;</code>.</li>
+  <li><code>?</code> propagates through a matching <code>fails</code> row; <code>?? default</code> handles it with a fallback; <code>try expr</code> freezes a fallible expression into a <code>Result</code>; <code>try { ... } catch { Variant =&gt; ..., _ =&gt; ? }</code> handles exhaustively. Catch guards must be pure and read-only.</li>
+  <li><code>Option&lt;T&gt;</code> is separate: <code>.Some(x)</code> / <code>.None</code>, <code>is .Some(v)</code>, <code>let .Some(x) = expr else { ... }</code>, <code>while expr is .Some(v)</code>. <code>?</code> works on <code>Option</code> inside an <code>Option</code>-returning function. Inside a <code>test</code>, <code>?</code> is allowed without a <code>fails</code> row and fails the test with that error.</li>
+  <li><code>defer</code> runs in reverse on fallthrough, <code>return</code>, <code>?</code>, <code>fail</code>, <code>break</code>, and <code>continue</code>; <code>errdefer</code> runs only on failure and cannot itself fail. Traps skip defers. <code>defer</code> accepts one direct non-generic call; jumping out of it is <code>jump_out_of_defer</code>.</li>
+  <li><code>main</code> returns <code>()</code> or a <code>u8</code> exit status. Uncaught failures print <code>blood failure:</code> and exit 1; catch them if you want your own status.</li>
+</ul>
+<h3 class="sub">Services, layers, and capabilities</h3>
+<ul>
+  <li>A service is an open interface. Libraries state <code>needs { S }</code>; callers stack implementations with <code>provide { S.Live, S.Wrap, ... }</code>. Wrapping layers (<code>layer S.Wrap: S needs { S }</code>) can add logging or auth above a base; provisioning sorts dependencies and drops stateful layers in LIFO order. Roots omit from their own <code>needs</code> what they provide.</li>
+  <li>Manifest capabilities bound the package: <code>caps</code> lists allowed host services from <code>.Fs .Net .Process .Env .Stdio .Tty .Clock .Random .Db .Scheduler</code>; <code>[]</code> means none, omitted means default access; <code>grants</code> give specific transitive dependencies capabilities (<code>Grant { via: ["http", "tls"], caps: [.Fs] }</code>). Tests also receive <code>test_caps</code>.</li>
+  <li>Tests substitute at the root: <code>provide { std.sys.MemFs }</code>, <code>std.sys.Clock.Fixed</code>, <code>std.sys.Stdio.Capture</code>, or the headless <code>ui.Window</code> path. There is no ambient global to monkey-patch.</li>
+  <li>Concurrency is effectful too: task code <code>needs { std.tasks.Tasks }</code>; roots provide <code>PoolTasks</code> or <code>Deterministic</code>. <code>scope</code> joins on exit; <code>fork</code>, <code>all</code>, <code>race</code>, <code>with_timeout</code>, <code>par_map</code>, <code>par_for</code> are structured and cancel-aware; <code>blood test --engine vm</code> runs deterministic task tests on fibers.</li>
+</ul>
+<aside class="takeaway"><span class="label">Takeaway</span><p>A function that reads a file or opens a window says so in its type. A test swaps the implementation at the root. There is no hidden context object and no global runtime.</p></aside>
+  </div>
+</section>
+<section class="rung" id="s08">
+  <div class="rung-head">
+    <div class="rung-index"><span class="num">08</span><div class="meter" role="img" aria-label="Section 8 of 11"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div></div>
+    <div class="rung-main"><h2>Verification: from asserts to model checking</h2><p class="thesis">Blood's verification stack goes from plain asserts through seeded property testing to a first-party model checker and conformance driver. Harmonograph uses the bottom layer today; the others are ordinary packages.</p><div class="chips"><span class="chip kind-pass"><b>pass</b> 12 asserts</span><span class="chip kind-make"><b>make</b> std.Tape</span><span class="chip kind-gate"><b>gate</b> verify.Model</span><span class="chip kind-rule"><b>rule</b> Proof verdicts</span></div></div>
+  </div>
+  <div class="rung-body">
+
+<h3 class="sub">Layer 1 — ordinary tests</h3>
+<p>Harmonograph's 12 tests already check meaningful behavior: curve bounds, damping law, preset round-trips, randomizer range and step alignment, reducer transitions including stale timer generations, click routing through key paths, layout bounds, and canvas stroke budget. <code>blood test</code> re-runs only what a change reaches and skips unchanged results.</p>
+<h3 class="sub">Layer 2 — seeded tests and std.Tape</h3>
+<figure class="code"><figcaption><span>verified in a scratch package · seeded tests</span><span class="tag pass">pass</span></figcaption><pre><code>test &quot;seeded run&quot; (seed: u64) {
+    assert seed &lt; 8
+}
+
+test &quot;tape draws bounded values&quot; (seed: u64, mut t: std.Tape) {
+    let n = t.pick(100)
+    assert n &lt; 100
+}</code></pre></figure>
+<ul>
+  <li>A <code>(seed: u64)</code> test runs seeds 0–7 by default. A <code>(seed: u64, mut t: std.Tape)</code> test runs on the VM engine and draws generated input from the tape; a failure prints a <code>--replay</code> token and tries to shrink the input.</li>
+  <li>Drive it with <code>blood test --seeds N:COUNT</code>, <code>--fuzz N|Ns</code>, <code>--replay TOKEN</code>, <code>--trace</code>, and <code>--engine vm|native</code>.</li>
+  <li>A natural next property for this app: random valid <code>Params</code>, assert <code>point_at</code> stays in the unit square and damping reduces the end radius. No custom generator code is required beyond <code>Tape</code>.</li>
+</ul>
+<h3 class="sub">Layer 3 — the verify package</h3>
+<p>Adding <code>Dep { name: "verify", source: .Blood }</code> unlocks the verification library. I compiled and ran this property in the scratch package:</p>
+<figure class="code"><figcaption><span>verified · verify.property over std.Tape</span><span class="tag pass">pass</span></figcaption><pre><code>test &quot;verify.property checks wrapping add is commutative&quot; {
+    verify.property(seed: 1, trials: 200) { mut t =&gt;
+        let a = t.draw&lt;u64&gt;()
+        let b = t.draw&lt;u64&gt;()
+        a.wrapping_add(b) == b.wrapping_add(a)
+    }
+}</code></pre></figure>
+<ul>
+  <li><code>verify.property</code> and <code>verify.check</code> run single-closure tape properties with trial options, shrinking, replay, and regression anchors; <code>verify.compare</code> does differential testing of a fast path against a reference oracle.</li>
+  <li><code>verify.Model&lt;S, A&gt;</code> states a state machine once:</li>
+</ul>
+<figure class="code"><figcaption><span>pkg/verify · the Model trait</span><span class="tag pass">pass</span></figcaption><pre><code>pub trait Model&lt;S, A&gt; {
+    fn init(m: Self, mut out: Vec&lt;S&gt;)
+    fn actions(m: Self, s: S, mut out: Vec&lt;A&gt;)
+    fn step(m: Self, s: S, a: A) -&gt; Option&lt;S&gt;
+    fn check(_m: Self, _s: S, mut _broken: Vec&lt;FailureId&gt;) {}
+}</code></pre></figure>
+<ul>
+  <li><code>verify.spec&lt;M, S, A&gt;(model)</code> fixes the model types once. Drivers include <code>explore</code> (breadth-first reachable states and <code>check</code> safety invariants), <code>liveness</code> (temporal properties under fairness), <code>campaign</code> and <code>sweep</code> (seeded action sequences with shrinking), <code>conform</code> / <code>refine</code> (compare a model with a real <code>Sut</code> implementation), <code>linearizable</code> (concurrency histories), and <code>walk</code>.</li>
+  <li>Every driver returns a <code>Proof</code> verdict: <code>Proved</code>, <code>Bounded</code>, <code>Sampled</code>, <code>Violated</code>, or <code>Unknown</code>. A bounded search never masquerades as a proof.</li>
+  <li><code>verify.breaks</code> / <code>all_break</code> are mutation gates — a mutant must be caught by the check. <code>@derive(verify.Statechart)</code> renders Mermaid state diagrams; failure IDs, witnesses, and <code>bt1_</code> replay tokens are shared.</li>
+  <li>For Harmonograph the obvious model is the trace machine: an enum <code>Ready</code> / <code>Running { drawn, generation }</code>, actions <code>Replay</code> and <code>Tick(gen)</code>, invariants “ready means drawn == 216” and “a stale tick never advances”. That would be a better fit for <code>verify.Model</code> than ad-hoc unit tests.</li>
+</ul>
+<h3 class="sub">Other soundness tools</h3>
+<ul>
+  <li><code>requires cond</code> and <code>ensures { r =&gt; cond }</code> are runtime contracts on functions: violating one traps with <code>RequiresViolation</code> (blaming caller) or <code>EnsuresViolation</code> (blaming callee), and the clauses feed the bounds prover/optimizer. <code>where</code> refinement types (<code>type Percent = u64 where self &lt;= 100</code>) trap at construction and offer <code>Percent.check(n) -&gt; Option</code>.</li>
+  <li><code>@budget(max_heap_allocs: 0)</code> asserts zero heap allocations across a test-wrapped operation; <code>blood test --guard=underflow</code> rejects underflow-guard changes; <code>--asan</code>, <code>--tsan</code>, and <code>--ubsan</code> are available (UBSan covers C/ObjC; Blood checks its own arithmetic and bounds).</li>
+  <li><code>blood check</code> and <code>blood lint</code> verify types, ownership, dead code, and style before tests; <code>blood lint --fix</code> applies mechanical fixes. <code>blood profile</code>, <code>blood bench --compare</code>, and <code>--emit ir</code> cover measurement.</li>
+</ul>
+<aside class="takeaway"><span class="label">Takeaway</span><p>Properties are generated, shrunk, and replayed in the same language; model checking is a package, not an external harness. You can raise verification in small steps without changing draw/on.</p></aside>
+  </div>
+</section>
+<section class="rung" id="s09">
+  <div class="rung-head">
+    <div class="rung-index"><span class="num">09</span><div class="meter" role="img" aria-label="Section 9 of 11"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></div></div>
+    <div class="rung-main"><h2>Other Blood features worth knowing</h2><p class="thesis">A short field guide to language features you will see as you read more of the repository or grow this app.</p><div class="chips"><span class="chip kind-make"><b>make</b> derive codegen</span><span class="chip kind-rule"><b>rule</b> control flow</span><span class="chip kind-gate"><b>gate</b> structured tasks</span><span class="chip kind-config"><b>config</b> tooling</span></div></div>
+  </div>
+  <div class="rung-body">
+<ol class="sequence">
+  <li data-signal="none"><span class="when">Derives</span><span class="what"><code>@derive(std.Json, Eq, Show)</code> handles serialisation and formatting; <code>@derive(sql.Row)</code>, <code>@derive(http.Api)</code>, and <code>@derive(verify.Statechart)</code> generate row mapping, HTTP routers/clients, and state diagrams from type definitions. Derives are ordinary package-written code, not compiler magic only.</span></li>
+  <li data-signal="none"><span class="when">Option / Result</span><span class="what"><code>.Some</code> / <code>.None</code> and <code>.Ok</code> / <code>.Err</code> are values. Pattern-match with <code>if x is .Some(v)</code>, <code>let .Some(v) = x else { ... }</code>, <code>while x is .Some(v)</code>, or <code>match</code>. No null and no exceptions; failures stay in <code>fails</code> rows.</span></li>
+  <li data-signal="none"><span class="when">Control flow</span><span class="what"><code>if</code> and <code>match</code> are expressions. <code>for x in mut xs</code> edits elements in place; comprehensions <code>[e * 2 for e in xs if cond]</code>; <code>loop (state) { break value; continue(next) }</code> for stateful loops; <code>for ... else</code> runs when nothing matched; <code>break value</code> carries a result.</span></li>
+  <li data-signal="none"><span class="when">Strings and bytes</span><span class="what"><code>str</code> is UTF-8 and interpolates <code>&quot;hi $name (${expr})&quot;</code>; no <code>+</code> on strings. <code>std.text</code> offers split, lines, trim, find, chars, decode; <code>Bytes</code> is a growable byte buffer with <code>push_byte</code>, <code>push_str</code>, <code>push_u64</code>, <code>to_str</code>; raw strings <code>r&quot;...&quot;</code> and block strings <code>&quot;&quot;&quot;</code> exist.</span></li>
+  <li data-signal="none"><span class="when">Views and slices</span><span class="what"><code>s[a..b]</code>, <code>v[i]</code>, and <code>for x in v</code> borrow; keep an owned slice with <code>.clone()</code> / <code>.to_owned()</code> / <code>.to_vec()</code>. <code>get_view</code> returns a borrow, <code>get_cloned</code> clones, <code>get</code> fails <code>NotFound</code>. Slices are bounds- and UTF-8-checked as appropriate.</span></li>
+  <li data-signal="none"><span class="when">Collections</span><span class="what">Prelude <code>Vec</code>, <code>Map</code>, <code>Set</code>, <code>OrderedMap</code>, <code>Ordering</code>. <code>Vec</code> has <code>push</code>, <code>pop</code>, <code>sort_by</code>, <code>get_view</code>, <code>items</code>; <code>Map</code> has <code>insert</code>, <code>get_view</code>, <code>get_cloned</code>, <code>for_each</code>, <code>keys_view</code>; <code>Map</code> keeps insertion order until <code>remove</code>. <code>Map</code>/<code>Set</code> are unseeded — use <code>std.SecureMap</code> for untrusted keys.</span></li>
+  <li data-signal="none"><span class="when">Structured concurrency</span><span class="what"><code>scope</code> joins on exit; <code>fork</code> yields a linear <code>Task</code>; <code>all</code>, <code>race</code>, <code>race_ok</code>, and <code>with_timeout</code> cancel and join siblings. <code>par_map</code> / <code>par_for</code> parallelise CPU work; channels, <code>Mutex</code>, <code>Atomic</code>, and linear <code>Shared&lt;T&gt;</code> cover sharing. <code>Tasks.Deterministic</code> plus <code>blood test --engine vm</code> makes task tests deterministic — sleeps use virtual time.</span></li>
+  <li data-signal="none"><span class="when">Tooling</span><span class="what">The compiler is self-hosted in Blood. <code>blood check</code>, <code>test</code>, <code>lint</code>, <code>run</code>, <code>build</code>, <code>profile</code>, <code>bench</code> share an incremental store outside the project. <code>blood map --sig &#x27;glob&#x27;</code> and <code>blood show --docs SYMBOL</code> query the live tree; <code>blood guide &lt;topic&gt;</code> prints the manual; <code>blood build --target</code> and WebAssembly are supported; LSP/editor support exists for VS Code, Zed, Neovim, Sublime.</span></li>
+  <li data-signal="none"><span class="when">Safety posture</span><span class="what">No GC and no hidden reference counts; <code>Shared</code> is explicit and linear. Memory safety is checked by ownership and views; raw FFI and callbacks are manifest-gated; native <code>ui</code> uses them behind <code>allow_ffi</code>. The repo documents ownership-checker gaps and declares crypto/TLS unaudited — keep those caveats in mind.</span></li>
+</ol><aside class="callout"><span class="label">Where to browse next</span><p><code>blood guide language</code>, <code>ownership</code>, <code>effects</code>, <code>testing</code>, <code>concurrency</code>, <code>packages</code>, <code>ui</code>, and <code>ffi</code> are the short manuals. <code>blood map</code> and <code>blood show --docs</code> are the fastest way to answer a signature question from the live environment.</p></aside>
+  </div>
+</section>
+<section class="rung" id="s10">
+  <div class="rung-head">
+    <div class="rung-index"><span class="num">10</span><div class="meter" role="img" aria-label="Section 10 of 11"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></div></div>
+    <div class="rung-main"><h2>Idiomatic here — and what I would change next</h2><p class="thesis">What makes this app feel like Blood, followed by the improvements a fuller version would make.</p><div class="chips"><span class="chip kind-pass"><b>pass</b> idiomatic patterns</span><span class="chip kind-warn"><b>warn</b> next steps</span><span class="chip kind-rule"><b>rule</b> illegal states</span><span class="chip kind-make"><b>make</b> effectful save</span></div></div>
+  </div>
+  <div class="rung-body">
+
+<h3 class="sub">Idiomatic in Harmonograph</h3>
+<ul>
+  <li><strong>Pure core, effectful shell:</strong> <code>curve.blood</code> has no <code>needs</code>, no <code>fails</code>, and no UI types; <code>main.blood</code> owns the host and window. The boundary is visible in signatures.</li>
+  <li><strong>State + messages + pure draw:</strong> one Copy message enum, one state value, deterministic seed in state, timers as messages, effects queued through commands. No widgets or closures are stored in state.</li>
+  <li><strong>Keys are durable addresses:</strong> tests and commands target paths such as <code>ui.key("root").child("body").child("sidebar").child("randomize")</code> instead of indices or widget references. UI structure and tests share one vocabulary.</li>
+  <li><strong>Small Copy values, borrows by default:</strong> Params, State, and Msg are bitwise-copyable; functions borrow them; no <code>.clone()</code> spam. <code>paint_plot</code> allocates nothing and stays under the 256-stroke canvas budget.</li>
+  <li><strong>Normalise at the edges:</strong> sliders snap, <code>randomize_from</code> lands on slider grids, <code>preset_index</code> compares with tolerance, and the painter clamps <code>drawn</code> before drawing.</li>
+  <li><strong>Effects are visible:</strong> <code>main</code> provides the only service; tests avoid it with the headless shell; future file I/O would be a <code>needs { std.sys.Fs } fails { ... }</code> row rather than a global.</li>
+</ul>
+<h3 class="sub">Next improvements</h3>
+<ol class="sequence">
+  <li data-signal="warn"><span class="when">Trace state</span><span class="what">Replace <code>plotting</code> + <code>drawn</code> + <code>tick</code> with a <code>Copy</code> enum <code>Trace { Ready, Running { drawn: u64, generation: u64 } }</code>. Invalid combinations become unrepresentable, and <code>match</code> is exhaustive — the same enum-state-machine discipline you would use in Rust.</span></li>
+  <li data-signal="warn"><span class="when">Verification</span><span class="what">Add <code>Dep { name: &quot;verify&quot;, source: .Blood }</code>, model the trace machine with <code>verify.Model</code>, run <code>Spec.explore</code>, and add seeded <code>std.Tape</code> properties for <code>point_at</code> bounds and damping monotonicity.</span></li>
+  <li data-signal="warn"><span class="when">Persistence</span><span class="what">Load/save <code>Params</code> through <code>std.sys.Fs</code> with <code>needs { std.sys.Fs } fails { std.sys.IoError }</code> and <code>errdefer</code>; test with <code>provide { std.sys.MemFs }</code>. That would demonstrate typed effects in the app itself rather than only in this guide.</span></li>
+  <li data-signal="warn"><span class="when">Test hooks</span><span class="what"><code>shell.core.fb.strokes.len()</code> reaches into frame-buffer internals for the budget assertion; prefer a public frame-stat accessor if the UI kit grows one. <code>motion</code> is listed as a direct dependency though the app only uses it indirectly through <code>ui.kit</code>; tighten the manifest if it proves unnecessary.</span></li>
+</ol><aside class="takeaway"><span class="label">One-line summary</span><p>Write small value types; let parameters borrow; write <code>mut</code> and <code>move</code> at call sites; put capabilities and errors in signature rows; represent UI as State → Msg → Cmds; test the pure core and the headless frame.</p></aside>
+  </div>
+</section>
+<section class="rung" id="s11">
+  <div class="rung-head">
+    <div class="rung-index"><span class="num">11</span><div class="meter" role="img" aria-label="Section 11 of 11"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></div></div>
+    <div class="rung-main"><h2>Toolbox: commands to explore</h2><p class="thesis">The commands used while building this app, and the ones that answer questions fastest.</p><div class="chips"><span class="chip kind-cmd"><b>cmd</b> blood check</span><span class="chip kind-cmd"><b>cmd</b> blood test</span><span class="chip kind-skill"><b>skill</b> blood guide</span></div></div>
+  </div>
+  <div class="rung-body">
+<figure class="code"><figcaption><span>shell · exploration and finish gates</span><span class="tag pass">pass</span></figcaption><pre><code>blood guide language
+blood guide ownership
+blood guide effects
+blood guide testing
+blood guide concurrency
+blood guide packages
+blood guide ui
+
+blood show --docs ui.run
+blood map --sig &#x27;std.f32.*&#x27;
+blood test -k trace --trace
+blood check &amp;&amp; blood lint
+blood test --show-output
+blood profile
+blood bench --compare
+
+# headless render through the native host on macOS
+./harmonograph --headless-render out.png --frames 2</code></pre></figure>
+<p><code>blood guide list</code> enumerates topics; <code>blood --help-all</code> lists every verb; <code>blood help &lt;verb&gt;</code> prints flags. The native build writes the screenshot in this repository with the last command above (<code>docs/screenshot.png</code> is the checked-in render).</p>
+<aside class="takeaway"><span class="label">Final takeaway</span><p>The Blood-specific shift from Rust/Go/C: ownership modes are written at call sites, effects are rows in signatures, and roots wire services with provide. Once those three ideas click, the rest of Harmonograph reads like Rust plus a declarative reducer.</p></aside>
+  </div>
+</section>
+<footer>
+  <span>Harmonograph walkthrough · Blood 0.0.25 · 28 Dec 2026</span>
+  <span>docs/walkthrough.html · single file, no dependencies</span>
+</footer>
+</div>
+<script>
+(() => {
+  const root = document.documentElement;
+  const btn = document.getElementById('theme-toggle');
+  const modes = ['auto', 'light', 'dark'];
+  let mode = 'auto';
+  try {
+    const saved = localStorage.getItem('letterpress-theme');
+    if (saved === 'light' || saved === 'dark') mode = saved;
+  } catch (_) {}
+  const apply = () => {
+    if (mode === 'auto') root.removeAttribute('data-theme');
+    else root.setAttribute('data-theme', mode);
+    btn.textContent = 'theme: ' + mode;
+  };
+  btn.addEventListener('click', () => {
+    mode = modes[(modes.indexOf(mode) + 1) % modes.length];
+    try { localStorage.setItem('letterpress-theme', mode === 'auto' ? '' : mode); } catch (_) {}
+    apply();
+  });
+  apply();
+})();
+</script>
+</body>
+</html>

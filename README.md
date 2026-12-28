@@ -7,6 +7,10 @@ the pen draw it from the start.
 
 ![Harmonograph window](docs/screenshot.png)
 
+Open the guided walkthrough: [`docs/walkthrough.html`](docs/walkthrough.html) — a
+single-page tour of the code, Blood's value and ownership model, typed
+effects, verification, and idiomatic design.
+
 ## Run
 
 Requires Blood 0.0.25 or newer, and a desktop host that supports `pkg/ui`
